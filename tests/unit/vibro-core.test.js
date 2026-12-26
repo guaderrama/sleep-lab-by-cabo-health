@@ -66,7 +66,7 @@ test('the symbol is never given to a song whose declared note is too high for a 
     assert.ok(top <= 200, t.id + ' ' + t.hz);
   }
   assert.deepEqual(V.TRACKS.filter((t) => t.vibro).map((t) => t.id).sort(),
-    ['aligned-174', 'deep-rest', 'vts-relax-1', 'vts-sleep-1', 'vts-sleep-2', 'vts-sleep-3', 'vts-study-2', 'vts-study-3']);
+    ['aligned-174', 'deep-relaxation-one', 'deep-rest', 'delta-sleep-one', 'vts-relax-1', 'vts-sleep-1', 'vts-sleep-2', 'vts-sleep-3', 'vts-study-2', 'vts-study-3']);
 });
 
 test('every study named in the notes has a link, and it belongs to a known song', () => {
@@ -85,11 +85,14 @@ test('file names: each one finds its song', () => {
   assert.equal(V.matchTrack('WEIGHTLESS.MP3'), 'weightless');
   assert.equal(V.matchTrack('MusiCure 1 - The Journey - 07 - Night.flac'), 'journey-night', 'the album name is not taken for the song "Journey"');
   assert.equal(V.matchTrack('MusiCure 1 - The Journey - 02 - Journey.flac'), 'journey-journey');
+  assert.equal(V.matchTrack('Niels Eje - Dawn (Official Audio) 320kbps.mp3'), 'journey-dawn');
+  assert.equal(V.matchTrack('Deep Relaxation 1 - Jeffrey Thompson.mp3'), 'deep-relaxation-one');
+  assert.equal(V.matchTrack('Cosmic Consciousness.mp3'), 'cosmic-consciousness');
 });
 
 test('file names: similar songs are not confused', () => {
   for (const name of ['VTS-Sleep-4.mp3', 'VTS-Sleep-20.mp3', 'VTS-Research-Study-1.mp3', 'Weightless Part 2 - Marconi Union.flac', 'Deep Alpha 2.0, Pt. 1.mp3',
-    'Deep Rest - Someone Else.mp3', 'VTS-Relax-2.mp3', 'Night.mp3', 'Journey - Someone Else.mp3', 'Night Birds - Niels Eje.flac', 'VTS Deep Relaxation & Reduced Anxiety - preview 30s.mp3', 'Integration.mp3', 'Mi canción.mp3', '']) assert.equal(V.matchTrack(name), null, name);
+    'Deep Rest - Someone Else.mp3', 'VTS-Relax-2.mp3', 'Deep Relaxation 1 Hour.mp3', 'Deep Relaxation One Hour.mp3', 'Delta Sleep 1 Hour.mp3', 'Cosmic Consciousness - 01.mp3', 'Cosmic Consciousness - Someone Else.mp3', 'Night.mp3', 'Journey - Someone Else.mp3', 'Night Birds - Niels Eje.flac', 'VTS Deep Relaxation & Reduced Anxiety - preview 30s.mp3', 'Integration.mp3', 'Mi canción.mp3', '']) assert.equal(V.matchTrack(name), null, name);
 });
 
 test('import plan: 29 files give 27 songs, with the repeated ones reported', () => {
@@ -98,6 +101,14 @@ test('import plan: 29 files give 27 songs, with the repeated ones reported', () 
   assert.deepEqual(plan.repeated.map((f) => f.name), ['sound-oasis-vts-sleep2.mp3', 'VTS-Relax-1.mp3']);
   assert.equal(plan.save.find((s) => s.id === 'aligned-174').type, 'audio/flac', 'the type comes from the extension when the phone gives none');
   assert.equal(V.planImport([file('VTS-Sleep-1.mp3')], { 'vts-sleep-1': 1000 }).repeated.length, 1);
+});
+
+test('import plan: a file that is already here is not saved again, wherever it was put', () => {
+  const night = file('01 Night.wav', 50), have = { 'journey-night': 50, [V.otherId(night.name, 50)]: 50 };
+  assert.deepEqual([V.planImport([night], have).save.length, V.planImport([night], have).repeated.length], [0, 1]);
+  const spare = file('MusiCure - Dawn (Remastered).wav', 70);
+  assert.equal(V.planImport([spare], { 'journey-dawn': 60, [V.otherId(spare.name, 70)]: 70 }).repeated.length, 1, 'two files of one song both stay');
+  assert.equal(V.planImport([night], { [V.otherId(night.name, 50)]: 50 }, 'journey-night').save[0].id, 'journey-night', '+ moves it');
 });
 
 test('import plan: a different file of a song that is already here takes its place', () => {

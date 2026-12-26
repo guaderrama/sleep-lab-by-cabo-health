@@ -17,10 +17,15 @@
   // Order of the sections on screen: sleep first, then stress.
   var GROUPS = ['sleep', 'relax', 'pure', 'meditate'];
 
+  // "Deep Relaxation 1 Hour" is a common title by other people: a plain 1 needs the author's name.
+  function thompson(name) {
+    return new RegExp('\\b' + name + ' one\\b(?! hours?\\b)|^(?=.*\\bthompson\\b).*\\b' + name + ' 1\\b(?! ?(?:h|hrs?|hours?|min)\\b)');
+  }
+
   // The seven parts of "MusiCure 1 - The Journey" have very common names (Night, Dawn...), so the file
-  // name must also say Niels Eje or MusiCure, and may only add the track number and the album name.
+  // name must also say Niels Eje or MusiCure, and may only add the track number, the album name and a few harmless words.
   function journeyPart(n, id, title, time, useEs, useEn) {
-    var extra = '(?:\\d+|niels eje|musicure|the journey)';
+    var extra = '(?:\\d+|niels eje|musicure|the journey|vol|remaster(?:ed)?|official audio|\\d+ ?kbps)';
     return {
       id: 'journey-' + id, group: 'relax', vibro: false, album: 'MusiCure 1 – The Journey', title: title, artist: 'Niels Eje', time: time, hz: null,
       link: { kind: 'apple', url: APPLE_JOURNEY + (993443036 + n) },
@@ -29,13 +34,13 @@
         what: 'Parte ' + n + ' de 7 de The Journey, un disco danés de 2003 pensado para bajar el estrés. Lleva instrumentos acústicos y sonidos de la naturaleza.',
         use: useEs,
         feel: 'Es para oír. El autor no publica qué graves lleva.',
-        proof: 'En un estudio con 300 personas que esperaban un examen, la música de MusiCure no bajó los nervios de forma clara. La que cada persona escogió, sí: usa la que más te guste.'
+        proof: 'En un estudio con 300 personas que esperaban un examen médico, la música de MusiCure no bajó los nervios de forma clara. La que cada persona escogió, sí: usa la que más te guste.'
       },
       en: {
         what: 'Part ' + n + ' of 7 of The Journey, a Danish album from 2003 created to ease stress. It has acoustic instruments and nature sounds.',
         use: useEn,
         feel: 'Made for listening. The author does not publish its low notes.',
-        proof: 'In a study with 300 people waiting for an exam, MusiCure music did not clearly calm their nerves. The music each person chose did: use the one you like best.'
+        proof: 'In a study with 300 people waiting for a medical exam, MusiCure music did not clearly calm their nerves. The music each person chose did: use the one you like best.'
       }
     };
   }
@@ -113,6 +118,22 @@
       }
     },
     {
+      id: 'delta-sleep-one', group: 'sleep', vibro: true, title: 'Delta Sleep One', artist: 'Jeffrey Thompson', time: '30:20', hz: null,
+      link: { kind: 'spotify', url: SPOTIFY + '3p4BJpBP6siFDM0VzhH9CR' }, match: thompson('delta sleep'),
+      es: {
+        what: 'Un clásico de 1999: media hora seguida, de un autor que también diseña mesas y sillones de sonido.',
+        use: 'Para dejarla sonando mientras te duermes.',
+        feel: 'El autor dice que su música también está hecha para sentirse en sus mesas de sonido. No publica qué graves lleva.',
+        proof: 'En un laboratorio, 10 estudiantes oyeron este disco al acostarse y no durmieron mejor que en silencio, aunque les pareció relajante.'
+      },
+      en: {
+        what: 'A 1999 classic: half an hour in one piece, by an author who also designs sound tables and chairs.',
+        use: 'To leave playing while you fall asleep.',
+        feel: 'The author says his music is also made to be felt on his sound tables. He does not publish its low notes.',
+        proof: 'In a sleep lab, 10 students heard this album at bedtime and did not sleep better than in silence, although they found it relaxing.'
+      }
+    },
+    {
       id: 'rejuvenated-285', group: 'sleep', vibro: false, title: 'I Am Rejuvenated 285Hz', artist: 'inHarmony, Hohm', time: '11:11', hz: '285 Hz',
       link: { kind: 'spotify', url: SPOTIFY + '1To06ctYDI2wuvljf0S1kX' }, match: /\bi am rejuvenated\b/,
       es: {
@@ -176,22 +197,6 @@
         proof: 'Same album and same trial as Floating Free: a good sign, but with no comparison group.'
       }
     },
-    {
-      id: 'delta-sleep-one', group: 'sleep', vibro: false, title: 'Delta Sleep One', artist: 'Jeffrey Thompson', time: '30:20', hz: null,
-      link: { kind: 'spotify', url: SPOTIFY + '3p4BJpBP6siFDM0VzhH9CR' }, match: /\bdelta sleep (one|1)\b/,
-      es: {
-        what: 'Un clásico de 1999: media hora seguida, de un autor que también diseña mesas y sillones de sonido.',
-        use: 'Para dejarla sonando mientras te duermes.',
-        feel: 'Es para oír. El autor no publica qué graves lleva.',
-        proof: 'En un laboratorio, 10 estudiantes oyeron este disco al acostarse y no durmieron mejor que en silencio, aunque les pareció relajante.'
-      },
-      en: {
-        what: 'A 1999 classic: half an hour in one piece, by an author who also designs sound tables and chairs.',
-        use: 'To leave playing while you fall asleep.',
-        feel: 'Made for listening. The author does not publish its low notes.',
-        proof: 'In a sleep lab, 10 students heard this album at bedtime and did not sleep better than in silence, although they found it relaxing.'
-      }
-    },
 
     // ----- Stress and relaxing -----
     {
@@ -227,6 +232,22 @@
       }
     },
     {
+      id: 'deep-relaxation-one', group: 'relax', vibro: true, title: 'Deep Relaxation One', artist: 'Jeffrey Thompson', time: '30:56', hz: null,
+      link: { kind: 'spotify', url: SPOTIFY + '5UWMUlEip6IsnYW3MDX1wU' }, match: thompson('deep relaxation'),
+      es: {
+        what: 'Media hora seguida, de 1999. Es del autor de Delta Sleep One, que también diseña mesas y sillones de sonido.',
+        use: 'Para un descanso largo, o para bajar el ritmo antes de dormir.',
+        feel: 'El autor dice que su música también está hecha para sentirse en sus mesas de sonido. No publica qué graves lleva.',
+        proof: 'No encontramos un estudio de esta pista.'
+      },
+      en: {
+        what: 'Half an hour in one piece, from 1999. By the author of Delta Sleep One, who also designs sound tables and chairs.',
+        use: 'For a long rest, or to slow down before sleep.',
+        feel: 'The author says his music is also made to be felt on his sound tables. He does not publish its low notes.',
+        proof: 'We found no study of this track.'
+      }
+    },
+    {
       id: 'weightless', group: 'relax', vibro: false, title: 'Weightless, Part 1', artist: 'Marconi Union', time: '8:06', hz: null,
       link: { kind: 'spotify', url: SPOTIFY + '2UZZtkoLOg7IHxeTAdPFvd' }, match: /\bweightless\b(?!.*\b(part|pt) ?([2-9]|1\d)\b)/,
       es: {
@@ -259,24 +280,8 @@
       }
     },
     {
-      id: 'deep-relaxation-one', group: 'relax', vibro: false, title: 'Deep Relaxation One', artist: 'Jeffrey Thompson', time: '30:56', hz: null,
-      link: { kind: 'spotify', url: SPOTIFY + '5UWMUlEip6IsnYW3MDX1wU' }, match: /\bdeep relaxation (one|1)\b/,
-      es: {
-        what: 'Media hora seguida, de 1999. Es del autor de Delta Sleep One, que también diseña mesas y sillones de sonido.',
-        use: 'Para un descanso largo, o para bajar el ritmo antes de dormir.',
-        feel: 'Es para oír. El autor no publica qué graves lleva.',
-        proof: 'No encontramos un estudio de esta pista.'
-      },
-      en: {
-        what: 'Half an hour in one piece, from 1999. By the author of Delta Sleep One, who also designs sound tables and chairs.',
-        use: 'For a long rest, or to slow down before sleep.',
-        feel: 'Made for listening. The author does not publish its low notes.',
-        proof: 'We found no study of this track.'
-      }
-    },
-    {
       id: 'cosmic-consciousness', group: 'relax', vibro: false, headphones: true, title: 'Cosmic Consciousness', artist: 'Barry Goldstein, Hemi-Sync', time: '1:00:01', hz: null,
-      link: { kind: 'spotify', url: SPOTIFY + '12msLcR21Z1W1SvS5FUvLh' }, match: /\bcosmic consciousness\b/,
+      link: { kind: 'spotify', url: SPOTIFY + '12msLcR21Z1W1SvS5FUvLh' }, match: /^(\d+ )?cosmic consciousness$|^(?=.*\bcosmic consciousness\b)(?=.*\b(goldstein|hemi ?sync)\b)/,
       es: {
         what: 'Una hora seguida de teclados y sintetizadores. Tiene más de un millón de reproducciones en Spotify.',
         use: 'Para una sesión larga de relajación o para meditar.',
@@ -290,13 +295,13 @@
         proof: 'We found no study of this track.'
       }
     },
-    journeyPart(1, 'dawn', 'Dawn', '9:48', 'Para empezar un descanso largo: el disco completo dura una hora.', 'To start a long rest: the whole album lasts one hour.'),
-    journeyPart(2, 'journey', 'Journey', '8:27', 'Para un descanso de unos 8 minutos.', 'For a break of about 8 minutes.'),
+    journeyPart(1, 'dawn', 'Dawn', '9:47', 'Para empezar un descanso largo: el disco completo dura una hora.', 'To start a long rest: the whole album lasts one hour.'),
+    journeyPart(2, 'journey', 'Journey', '8:26', 'Para un descanso de unos 8 minutos.', 'For a break of about 8 minutes.'),
     journeyPart(3, 'heart', 'Song of the Heart', '9:54', 'Para un descanso de 10 minutos, de día o antes de acostarte.', 'For a 10-minute break, during the day or before bed.'),
     journeyPart(4, 'enchantment', 'Enchantment', '8:51', 'Para un descanso de unos 9 minutos.', 'For a break of about 9 minutes.'),
     journeyPart(5, 'poem', 'Poem', '3:14', 'Para una pausa corta: es la más breve del disco.', 'For a short pause: it is the shortest on the album.'),
-    journeyPart(6, 'twilight', 'Twilight', '5:16', 'Para una pausa de 5 minutos.', 'For a 5-minute pause.'),
-    journeyPart(7, 'night', 'Night', '14:57', 'Para cerrar el día: es la última del disco y la más larga.', 'To close the day: it is the last on the album and the longest.'),
+    journeyPart(6, 'twilight', 'Twilight', '5:15', 'Para una pausa de 5 minutos.', 'For a 5-minute pause.'),
+    journeyPart(7, 'night', 'Night', '14:56', 'Para cerrar el día: es la última del disco y la más larga.', 'To close the day: it is the last on the album and the longest.'),
 
     // ----- Pure vibration -----
     {
@@ -427,8 +432,8 @@
       if (!isAudio(f.name, f.type)) { plan.ignored.push(f); return; }
       if (!f.size) { plan.empty.push(f); return; } // cloud file the phone has not downloaded yet
       var track = matchTrack(f.name) || (one && byId(target) ? target : null), id = track || otherId(f.name, f.size);
-      // The same file again is skipped; a different one (say, the MP3 of a FLAC) takes its place
-      if (seen[id] || (have && have[id] === f.size)) { plan.repeated.push(f); return; }
+      // The same file again is skipped, wherever it was put (only + moves it); a different one (say, the MP3 of a FLAC) takes its place
+      if (seen[id] || (have && (have[id] === f.size || (!(one && target) && have[otherId(f.name, f.size)])))) { plan.repeated.push(f); return; }
       seen[id] = true;
       plan.save.push({ id: id, track: track, file: f, type: mimeFor(f.name, f.type) });
     });

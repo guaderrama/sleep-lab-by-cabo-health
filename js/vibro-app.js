@@ -42,9 +42,9 @@
       'how': 'Cómo cargarlas desde Dropbox',
       'how.1': 'Ten la app de Dropbox en tu teléfono, con tu cuenta abierta.',
       'how.2': 'Toca «{b}». Si sale un menú con fotos y video, elige la opción de archivos. Luego busca Dropbox: en iPhone está en «Explorar»; en Android, en el menú de tres rayas.',
-      'how.3': 'Entra a tu carpeta, marca las canciones y toca «Abrir». Si las tienes en varias carpetas, repite con cada una: aquí se acomodan solas. Usa wifi: son archivos grandes.',
+      'how.3': 'Entra a tu carpeta, marca las canciones y toca «Abrir». Si las tienes en varias carpetas, repite con cada una. Usa wifi: son archivos grandes.',
       'how.ios': 'En iPhone: si no sale Dropbox, abre la app Archivos, toca «Explorar», los tres puntos, «Editar» y actívalo. Agrega primero esta app a tu pantalla de inicio y carga ahí las canciones: Safari puede borrarlas si pasas 7 días sin abrir la página.',
-      'how.one': 'Si no te deja marcar varias, cárgalas una por una con el botón + de cada canción. Si te pide permiso para la cámara o el micrófono, puedes decir que no: aquí no se usan.',
+      'how.one': 'Cada canción se acomoda sola por el nombre de su archivo. Si una queda en «Otras tuyas» y está en nuestra lista, vuelve a cargarla con el botón + de su canción. Haz lo mismo, una por una, si no te deja marcar varias. Si te pide permiso para la cámara o el micrófono, puedes decir que no: aquí no se usan.',
       'done': 'Listo: {n} cargadas.', 'done.1': 'Listo: 1 cargada.', 'done.0': 'No se cargó ninguna nueva.',
       'done.repeated': '{n} ya estaban.', 'done.repeated.1': '1 ya estaba.',
       'done.ignored': '{n} archivos no son de audio.', 'done.ignored.1': '1 archivo no es de audio.',
@@ -86,9 +86,9 @@
       'how': 'How to load them from Dropbox',
       'how.1': 'Have the Dropbox app on your phone, signed in to your account.',
       'how.2': 'Tap "{b}". If a menu with photos and video appears, choose the files option. Then look for Dropbox: on iPhone it is under "Browse"; on Android, in the three-line menu.',
-      'how.3': 'Open your folder, select the songs and tap "Open". If they are in several folders, repeat with each one: here they sort themselves. Use Wi-Fi: the files are large.',
+      'how.3': 'Open your folder, select the songs and tap "Open". If they are in several folders, repeat with each one. Use Wi-Fi: the files are large.',
       'how.ios': 'On iPhone: if Dropbox is not there, open the Files app, tap "Browse", the three dots, "Edit" and turn it on. Add this app to your home screen first and load the songs there: Safari may delete them if you go 7 days without opening the page.',
-      'how.one': 'If it does not let you select several, load them one by one with the + button on each song. If it asks for the camera or the microphone, you can say no: they are not used here.',
+      'how.one': 'Each song sorts itself by its file name. If one lands in "Others of yours" but is on our list, load it again with the + button of its song. Do the same, one by one, if it does not let you select several. If it asks for the camera or the microphone, you can say no: they are not used here.',
       'done': 'Done: {n} loaded.', 'done.1': 'Done: 1 loaded.', 'done.0': 'No new songs were loaded.',
       'done.repeated': '{n} were already here.', 'done.repeated.1': '1 was already here.',
       'done.ignored': '{n} files are not audio.', 'done.ignored.1': '1 file is not audio.',
@@ -191,9 +191,14 @@
     return transaction('readonly', function (s, a) { list = s.getAll(); keys = a.getAllKeys(); blobs = a.getAll(); }).then(function () {
       var byKey = {};
       keys.result.forEach(function (k, i) { byKey[k] = blobs.result[i]; });
+      var taken = {};
+      list.result.forEach(function (rec) { taken[rec.id] = true; });
       list.result.forEach(function (rec) {
         if (!byKey[rec.id] || songs[rec.id]) return;
         rec.blob = byKey[rec.id]; // a handle: the browser reads the disk only when it plays
+        // Loaded before its song was in the list: show it in its place now; on disk it keeps its key
+        var track = rec.track ? null : V.matchTrack(rec.name);
+        if (track && !taken[track] && !songs[track]) { taken[track] = true; rec.key = rec.id; rec.id = rec.track = track; }
         songs[rec.id] = rec;
       });
     });
@@ -206,13 +211,17 @@
     }
     return loaded;
   }
-  function saveSong(rec, blob) {
+  function keyOf(id) { return songs[id].key || id; }
+  function erase(keys) { return transaction('readwrite', function (s, a) { keys.forEach(function (k) { s.delete(k); a.delete(k); }); }); }
+  // `old` holds the keys of copies that this one replaces: they go only once this one is safe
+  function saveSong(rec, blob, old) {
     return transaction('readwrite', function (s, a) { s.put(rec); a.put(blob, rec.id); })
       .then(function () { return transaction('readonly', function (s, a) { return a.get(rec.id); }); })
       .then(function (kept) {
         if (!kept || kept.size !== rec.size) throw new Error('not kept');
         return readable(kept).then(function (ok) { if (!ok) throw new Error('not kept'); return kept; });
-      });
+      })
+      .then(function (kept) { return old.length ? erase(old).then(function () { return kept; }, function () { return kept; }) : kept; });
   }
   // A file in the cloud can show its size and still not be readable (no connection, cut download)
   function readable(blob) {
@@ -248,7 +257,7 @@
     return ensureLoaded().then(function () {
       var have = {}, session = 0, saved = 0;
       // Songs that failed to play or could not be kept may be loaded again
-      Object.keys(songs).forEach(function (id) { if (!songs[id].failed && !songs[id].session) have[id] = songs[id].size; });
+      Object.keys(songs).forEach(function (id) { var s = songs[id]; if (!s.failed && !s.session) have[id] = have[V.otherId(s.name, s.size)] = s.size; });
       var plan = V.planImport(files, have, target);
       ui.note = '';
       ui.busy.n = plan.save.length;
@@ -257,18 +266,23 @@
         return before.then(function () {
           ui.busy.i++; paintStatus();
           var rec = { id: item.id, track: item.track, name: item.file.name, size: item.file.size, type: item.type, added: new Date().toISOString() };
-          var blob = item.file.slice(0, item.file.size, item.type);
+          var blob = item.file.slice(0, item.file.size, item.type), stray = V.otherId(rec.name, rec.size), old = [];
+          if (stray === rec.id || !songs[stray]) stray = null; // the same file, until now under "other"
+          if (stray) old.push(stray);
+          if (songs[rec.id] && songs[rec.id].key) old.push(songs[rec.id].key);
           return readable(blob).then(function (ok) {
             if (!ok) { plan.empty.push(item.file); return; }
-            return saveSong(rec, blob).then(function (kept) { rec.blob = kept; return true; }, function () {
+            return saveSong(rec, blob, old).then(function (kept) { rec.blob = kept; return true; }, function () {
               return readable(blob).then(function (still) {
                 if (!still) { plan.empty.push(item.file); return false; }
                 rec.blob = blob; rec.session = true; session++;
+                if (songs[rec.id]) rec.key = songs[rec.id].key; // still on disk, to be replaced next time
                 return true;
               });
             }).then(function (usable) {
               if (!usable) return;
-              if (player.id === rec.id) closePlayer(); // its old file is gone
+              if (player.id === rec.id || (stray && player.id === stray)) closePlayer(); // its old file is gone
+              if (stray && (!rec.session || songs[stray].session)) delete songs[stray];
               songs[rec.id] = rec; saved++;
             });
           });
@@ -292,7 +306,7 @@
     if (!window.confirm(question)) return;
     if (ids.indexOf(player.id) !== -1) closePlayer();
     var stored = ids.filter(function (id) { return !songs[id].session; });
-    (stored.length ? transaction('readwrite', function (s, a) { stored.forEach(function (id) { s.delete(id); a.delete(id); }); }) : Promise.resolve())
+    (stored.length ? erase(stored.map(keyOf)) : Promise.resolve())
       .then(function () {
         ids.forEach(function (id) { delete songs[id]; });
         ui.note = ''; render(); toast(T('removed'));
@@ -367,7 +381,7 @@
     // After hours in the background a phone can lose its handle to a file that is still well
     // stored: read it again once before saying that it does not play.
     player.retried = true;
-    transaction('readonly', function (s, a) { return a.get(id); }).then(function (blob) {
+    transaction('readonly', function (s, a) { return a.get(keyOf(id)); }).then(function (blob) {
       if (player.id !== id) return;
       if (!blob) { giveUp(id); return; }
       song.blob = blob;

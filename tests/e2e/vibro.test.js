@@ -41,10 +41,10 @@ async function load(page, files) {
 }
 const playing = (page, id) => until(page, (i) => { const s = window.VibroApp.getState(); return s.playing && s.id === i && s.time > 0; }, id);
 
-test('the area lists the 27 songs, grouped,, sleep first, with the symbol, notes and official links', async () => {
+test('the area lists the 27 songs, grouped, sleep first, with the symbol, notes and official links', async () => {
   const { ctx, page, errors, outside } = await open();
   assert.equal(await page.locator('.vb-song').count(), 27);
-  assert.equal(await page.locator('.vb-song .vb-mark').count(), 8);
+  assert.equal(await page.locator('.vb-song .vb-mark').count(), 10);
   const heads = (await page.locator('#vb-root .sl-card .sl-h2').allTextContents()).map((s) => s.trim());
   assert.deepEqual(heads, ['Tus canciones', 'Para dormir', 'Para el estrés y relajarte', 'Vibración sin música', 'Para meditar y de ambiente', 'Ten cuidado con la vibración']);
   assert.equal((await page.textContent('#bottom-nav [data-view="vibro"] span')).trim(), 'Vibroacústica');
@@ -95,6 +95,120 @@ test('a song\'s own + button loads that song even when the file name says nothin
   const [many] = await Promise.all([page.waitForEvent('filechooser'), page.click('#vb-load')]);
   assert.equal(many.isMultiple(), true);
   await ctx.close();
+});
+
+// Every key on disk, so a copy left behind would show
+const stored = (page) => page.evaluate(() => new Promise((done, fail) => {
+  const req = indexedDB.open('sleepLabVibro', 1);
+  req.onerror = () => fail(req.error);
+  req.onsuccess = () => {
+    const tx = req.result.transaction(['songs', 'audio']), a = tx.objectStore('songs').getAllKeys(), b = tx.objectStore('audio').getAllKeys();
+    tx.oncomplete = () => { req.result.close(); done([a.result, b.result]); };
+  };
+}));
+
+test('songs loaded before they were on the list take their place, without a second copy', async () => {
+  const { ctx, page, errors } = await open();
+  const file = song('01 - Dawn - Niels Eje.wav'), KEY = 'other:01 dawn niels eje:' + file.buffer.length;
+  await load(page, [file]);
+  // The same file as an earlier version of the list kept it
+  await page.evaluate((key) => new Promise((done, fail) => {
+    const req = indexedDB.open('sleepLabVibro', 1);
+    req.onsuccess = () => {
+      const tx = req.result.transaction(['songs', 'audio'], 'readwrite'), s = tx.objectStore('songs'), a = tx.objectStore('audio');
+      s.get('journey-dawn').onsuccess = (e) => { s.put(Object.assign(e.target.result, { id: key, track: null })); s.delete('journey-dawn'); };
+      a.get('journey-dawn').onsuccess = (e) => { a.put(e.target.result, key); a.delete('journey-dawn'); };
+      tx.oncomplete = () => { req.result.close(); done(); }; tx.onabort = () => fail(tx.error);
+    };
+  }), KEY);
+  const back = async () => { await page.reload({ waitUntil: 'load' }); await until(page, () => window.VibroApp.getState().ready); };
+  await back();
+  assert.deepEqual((await state(page)).songs.map((s) => [s.id, s.track]), [['journey-dawn', 'journey-dawn']]);
+  await page.click('#vb-play-journey-dawn');
+  await playing(page, 'journey-dawn');
+  await load(page, [file]);
+  assert.equal((await state(page)).note, 'No se cargó ninguna nueva. 1 ya estaba.');
+  // With the phone full, the new file plays for now and the old one stays, still marked as the one to replace
+  await page.evaluate(() => { window.realPut = IDBObjectStore.prototype.put; IDBObjectStore.prototype.put = () => { throw new DOMException('full', 'QuotaExceededError'); }; });
+  await load(page, [song('01 - Dawn - Niels Eje.wav', 20)]);
+  assert.deepEqual([(await state(page)).songs[0].session, (await stored(page))[1]], [true, [KEY]]);
+  await page.evaluate(() => { IDBObjectStore.prototype.put = window.realPut; });
+  await load(page, [song('01 - Dawn - Niels Eje.wav', 20)]);
+  assert.deepEqual(await stored(page), [['journey-dawn'], ['journey-dawn']], 'a new file replaces the old one on disk too');
+  await back();
+  assert.equal((await state(page)).songs.length, 1);
+  await ctx.close();
+  assert.deepEqual(errors, []);
+});
+
+test('a song moved from "Otras tuyas" with its + button is not kept twice', async () => {
+  const { ctx, page, errors } = await open();
+  const file = song('01 Night.wav');
+  await load(page, [file]);
+  assert.equal((await state(page)).songs[0].track, null);
+  const [chooser] = await Promise.all([page.waitForEvent('filechooser'), page.click('#vb-play-journey-night')]);
+  await chooser.setFiles(file);
+  await until(page, () => window.VibroApp.getState().songs.some((s) => s.id === 'journey-night'));
+  assert.deepEqual((await state(page)).songs.map((s) => s.id), ['journey-night']);
+  assert.deepEqual(await stored(page), [['journey-night'], ['journey-night']]);
+  await load(page, [file]);
+  assert.equal((await state(page)).note, 'No se cargó ninguna nueva. 1 ya estaba.', 'loading the folder again does not bring the copy back');
+  await ctx.close();
+  assert.deepEqual(errors, []);
+});
+
+test('two stored files of the same song both stay after loading the folder again', async () => {
+  const { ctx, page, errors } = await open();
+  const files = [song('Niels Eje - Dawn.wav', 10), song('MusiCure - Dawn (Remastered).wav', 12)];
+  await page.evaluate((list) => new Promise((done, fail) => {
+    const req = indexedDB.open('sleepLabVibro', 1);
+    req.onsuccess = () => {
+      const tx = req.result.transaction(['songs', 'audio'], 'readwrite');
+      for (const f of list) {
+        const blob = new Blob([Uint8Array.from(atob(f.data), (c) => c.charCodeAt(0))], { type: 'audio/wav' }), id = window.VibroCore.otherId(f.name, blob.size);
+        tx.objectStore('songs').put({ id, track: null, name: f.name, size: blob.size, type: 'audio/wav' });
+        tx.objectStore('audio').put(blob, id);
+      }
+      tx.oncomplete = () => { req.result.close(); done(); }; tx.onabort = () => fail(tx.error);
+    };
+  }), files.map((f) => ({ name: f.name, data: f.buffer.toString('base64') })));
+  await page.reload({ waitUntil: 'load' });
+  await until(page, () => window.VibroApp.getState().ready);
+  assert.deepEqual((await state(page)).songs.map((s) => !!s.track).sort(), [false, true]);
+  await load(page, files);
+  assert.equal((await state(page)).songs.length, 2);
+  assert.equal((await stored(page))[1].length, 2);
+  await ctx.close();
+  assert.deepEqual(errors, []);
+});
+
+test('private mode: + moves a song from "Otras tuyas" without listing it twice', async () => {
+  const { ctx, page, errors } = await open({ init: () => { Object.defineProperty(window, 'indexedDB', { value: undefined }); } });
+  const file = song('01 Night.wav');
+  await load(page, [file]);
+  const [chooser] = await Promise.all([page.waitForEvent('filechooser'), page.click('#vb-play-journey-night')]);
+  await chooser.setFiles(file);
+  await until(page, () => window.VibroApp.getState().songs.some((s) => s.id === 'journey-night'));
+  assert.deepEqual((await state(page)).songs.map((s) => [s.id, s.session]), [['journey-night', true]]);
+  await ctx.close();
+  assert.deepEqual(errors, []);
+});
+
+test('the old copy is erased only when the new one can be read back', async () => {
+  const { ctx, page, errors } = await open();
+  await load(page, [song('01 Night.wav')]);
+  const before = (await stored(page))[1];
+  // From here on, what is read back from the disk comes empty
+  await page.evaluate(() => {
+    const get = IDBObjectStore.prototype.get;
+    IDBObjectStore.prototype.get = function (k) { return get.call(this, k === 'journey-night' ? 'nothing' : k); };
+  });
+  const [chooser] = await Promise.all([page.waitForEvent('filechooser'), page.click('#vb-play-journey-night')]);
+  await chooser.setFiles(song('01 Night.wav'));
+  await until(page, () => window.VibroApp.getState().songs.some((s) => s.id === 'journey-night'));
+  assert.ok((await stored(page))[1].includes(before[0]), 'the good copy is still on disk');
+  await ctx.close();
+  assert.deepEqual(errors, []);
 });
 
 test('one sound at a time: a song and the sound lab stop each other', async () => {
