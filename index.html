@@ -391,7 +391,7 @@
             flex-direction: column;
             align-items: center;
             gap: 0.15rem;
-            flex: 1 1 0;
+            flex: 1 1 auto; /* long labels take the room the short ones leave */
             min-width: 0;
             padding: 0.5rem 0;
             color: #555;
@@ -419,6 +419,7 @@
          Loaded after the custom styles to keep the same cascade order the CDN produced. -->
     <link rel="stylesheet" href="/css/tailwind.css">
     <link rel="stylesheet" href="/css/sleep-app.css">
+    <link rel="stylesheet" href="/css/vibro-app.css">
 </head>
 <body class="antialiased">
 
@@ -437,9 +438,10 @@
                 </div>
                 
                 <!-- Desktop Menu - View Navigation -->
-                <div class="hidden md:flex items-center space-x-1">
+                <div class="hidden lg:flex items-center space-x-1">
                     <button onclick="showView('home')" data-view="home" class="nav-view-btn px-3 py-2 rounded-lg text-sm font-bold transition active"><i class="fa-solid fa-house mr-1"></i><span data-i18n="nav.home">Home</span></button>
                     <button onclick="showView('sleep')" data-view="sleep" class="nav-view-btn px-3 py-2 rounded-lg text-sm font-bold transition"><i class="fa-solid fa-bed mr-1"></i><span data-i18n="nav.sleep">My Sleep</span></button>
+                    <button onclick="showView('vibro')" data-view="vibro" class="nav-view-btn px-3 py-2 rounded-lg text-sm font-bold transition"><i class="fa-solid fa-wave-square mr-1"></i><span data-i18n="nav.vibro">Vibroacoustic</span></button>
                     <button onclick="showView('tools')" data-view="tools" class="nav-view-btn px-3 py-2 rounded-lg text-sm font-bold transition"><i class="fa-solid fa-wand-magic-sparkles mr-1"></i><span data-i18n="nav.tools">Tools</span></button>
                     <button onclick="showView('learn')" data-view="learn" class="nav-view-btn px-3 py-2 rounded-lg text-sm font-bold transition"><i class="fa-solid fa-graduation-cap mr-1"></i><span data-i18n="nav.learn">Learn</span></button>
                     <button onclick="showView('resources')" data-view="resources" class="nav-view-btn px-3 py-2 rounded-lg text-sm font-bold transition"><i class="fa-solid fa-book-open mr-1"></i><span data-i18n="nav.resources">Resources</span></button>
@@ -486,6 +488,15 @@
         <div id="sl-root" class="sl-container">
             <noscript><p class="sl-muted">This section needs JavaScript.</p></noscript>
         </div>
+    </section>
+
+    <!-- "Vibroacústica": song list and player for the person's own files, rendered by js/vibro-app.js -->
+    <section id="home-vibro-cta" data-no-translate aria-label="Vibroacoustic"></section>
+    <section id="vibro-section" class="sl-view" data-no-translate style="display:none">
+        <div id="vb-root" class="sl-container">
+            <noscript><p class="sl-muted">This section needs JavaScript.</p></noscript>
+        </div>
+        <input type="file" id="vb-file" class="vb-sr" multiple tabindex="-1" aria-hidden="true">
     </section>
 
     <!-- ========================================== -->
@@ -4091,6 +4102,10 @@
             <i class="fa-solid fa-bed"></i>
             <span data-i18n="nav.sleep">My Sleep</span>
         </button>
+        <button onclick="showView('vibro')" data-view="vibro" class="bottom-nav-btn" aria-label="Vibroacoustic">
+            <i class="fa-solid fa-wave-square"></i>
+            <span data-i18n="nav.vibro">Vibroacoustic</span>
+        </button>
         <button onclick="showView('tools')" data-view="tools" class="bottom-nav-btn" aria-label="Tools">
             <i class="fa-solid fa-wand-magic-sparkles"></i>
             <span data-i18n="nav.tools">Tools</span>
@@ -4319,6 +4334,7 @@
                 // Navigation - New Level-based Structure
                 'nav.tools': 'Tools',
                 'nav.sleep': 'My Sleep',
+                'nav.vibro': 'Vibroacoustic',
                 'nav.level1': 'Level 1',
                 'nav.level2': 'Level 2',
                 'nav.level3': 'Level 3',
@@ -4973,6 +4989,7 @@
                 // Navigation - New Level-based Structure
                 'nav.tools': 'Herramientas',
                 'nav.sleep': 'Mi sueño',
+                'nav.vibro': 'Vibroacústica',
                 'nav.level1': 'Nivel 1',
                 'nav.level2': 'Nivel 2',
                 'nav.level3': 'Nivel 3',
@@ -6321,6 +6338,7 @@
             isActive: false,
 
             activate(metadata) {
+                document.dispatchEvent(new CustomEvent('sleeplab:audiostart')); // the song player gives way
                 this._setupMediaSession(metadata || {}); // refresh title even if already active
                 if (this.isActive) return;
                 this._startSilentAudio();
@@ -8078,8 +8096,9 @@
         let currentView = 'home';
 
         const viewSections = {
-            home: ['hero-section', 'home-sleep-cta', 'tools', 'level-1', 'diagnosis'],
+            home: ['hero-section', 'home-sleep-cta', 'home-vibro-cta', 'tools', 'level-1', 'diagnosis'],
             sleep: ['my-sleep'],
+            vibro: ['vibro-section'],
             tools: ['synth-full'],
             learn: ['level-2', 'why-sleep', 'how-to', 'foundation', 'advanced-protocols', 'architecture', 'supplements', 'profiles', 'frontier', 'protocol'],
             resources: ['investment', 'myths', 'tech-lab', 'maestros', 'chronotypes', 'evidence']
@@ -8213,5 +8232,7 @@
     </script>
     <script src="/js/sleep-core.js"></script>
     <script src="/js/sleep-app.js"></script>
+    <script src="/js/vibro-core.js"></script>
+    <script src="/js/vibro-app.js"></script>
 </body>
 </html>

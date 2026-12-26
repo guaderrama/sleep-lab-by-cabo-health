@@ -267,10 +267,10 @@ test('offline: after one visit the app, its libraries and My Sleep work without 
   page.on('pageerror', (e) => errors.push(e.message));
   await page.goto(server.url + '/', { waitUntil: 'load' });
   await page.evaluate(() => navigator.serviceWorker.ready);
-  await page.waitForFunction(async () => (await caches.keys()).includes('sleeplab-v3'));
+  await page.waitForFunction(async () => (await caches.keys()).includes('sleeplab-v4'));
   await page.waitForFunction(async () => {
-    const cache = await caches.open('sleeplab-v3');
-    return !!(await cache.match('/js/sleep-app.js')) && !!(await cache.match('/vendor/fontawesome/webfonts/fa-solid-900.woff2'));
+    const cache = await caches.open('sleeplab-v4');
+    return !!(await cache.match('/js/sleep-app.js')) && !!(await cache.match('/js/vibro-app.js')) && !!(await cache.match('/vendor/fontawesome/webfonts/fa-solid-900.woff2'));
   });
   await ctx.setOffline(true);
   await page.reload({ waitUntil: 'load' });
@@ -284,7 +284,7 @@ test('offline: after one visit the app, its libraries and My Sleep work without 
 test('no script errors in any view, in both languages', async () => {
   const { ctx, page, errors } = await open();
   for (const lang of ['en', 'es']) {
-    for (const v of ['home', 'sleep', 'tools', 'learn', 'resources']) {
+    for (const v of ['home', 'sleep', 'vibro', 'tools', 'learn', 'resources']) {
       await page.evaluate((view) => window.showView(view), v);
       await page.waitForTimeout(100);
     }

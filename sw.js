@@ -2,7 +2,7 @@
 // Enables offline functionality and caching
 
 // Bump on every deploy that changes cached files so clients drop stale copies
-const CACHE_NAME = 'sleeplab-v3';
+const CACHE_NAME = 'sleeplab-v4';
 const OFFLINE_URL = '/offline.html';
 
 // Files to cache immediately on install
@@ -13,8 +13,11 @@ const PRECACHE_ASSETS = [
   '/offline.html',
   '/css/tailwind.css',
   '/css/sleep-app.css',
+  '/css/vibro-app.css',
   '/js/sleep-core.js',
   '/js/sleep-app.js',
+  '/js/vibro-core.js',
+  '/js/vibro-app.js',
   // Libraries served from this site (vendor/README.md)
   '/vendor/gsap/gsap.min.js',
   '/vendor/gsap/ScrollTrigger.min.js',

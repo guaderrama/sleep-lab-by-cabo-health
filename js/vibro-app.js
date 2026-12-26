@@ -1,0 +1,551 @@
+/*
+ * SLEEP_LAB "Vibroacústica": the song list with notes, and a player for the songs people
+ * already own. The app ships no recordings: files are chosen from the phone (Dropbox,
+ * iCloud, downloads...) and kept only on this device, in IndexedDB. Nothing is uploaded.
+ * Catalogue and logic live in js/vibro-core.js; this file is only UI, storage and playback.
+ */
+(function () {
+  'use strict';
+  var V = window.VibroCore;
+  var root = document.getElementById('vb-root');
+  var section = document.getElementById('vibro-section');
+  var picker = document.getElementById('vb-file');
+  var homeCta = document.getElementById('home-vibro-cta');
+  if (!V || !root || !section || !picker) return;
+
+  var PREFS_KEY = 'sleepLabVibro';
+  var DB_NAME = 'sleepLabVibro';
+  var FADE_SECONDS = 30;
+
+  var songs = {};              // id -> { id, track, name, size, type, added, blob, session }
+  var loaded = null;           // promise of the first read of the device storage
+  var prefs = loadPrefs();
+  var ui = { open: {}, busy: null, note: '', target: null, toastTimer: null, drag: false };
+  var player = { id: null, url: null, left: null, last: 0, owner: false };
+
+  // =====================================================================
+  // Text
+  // =====================================================================
+  var STR = {
+    es: {
+      'title': 'Vibroacústica',
+      'subtitle': 'Música para dormir, relajarte y sentir tu cama vibroacústica.',
+      'mark': 'Se siente en la cama',
+      'legend': 'Este símbolo marca las hechas para sentirse en la cama: vienen de una marca de camas o equipo vibroacústico y su nota no es demasiado aguda para moverla.',
+      'legend.more': 'Nos guiamos por lo que publica cada autor; no medimos los archivos. El orden no es por cuál funciona mejor: primero van las que se sienten.',
+      'mine': 'Tus canciones',
+      'mine.why': 'Estas grabaciones son de sus autores, por eso la app no las trae incluidas. Si ya las tienes, cárgalas una vez: se guardan solo en este teléfono y nadie más las ve.',
+      'mine.count': '{n} de {total} canciones cargadas', 'mine.others': 'y {n} más tuyas', 'mine.size': '{s} en este teléfono',
+      'load': 'Cargar mis canciones', 'load.more': 'Cargar más', 'load.one': 'Cargar {t}',
+      'busy': 'Guardando {i} de {n}… No cierres la app.', 'reading': 'Buscando tus canciones…',
+      'how': 'Cómo cargarlas desde Dropbox',
+      'how.1': 'Ten la app de Dropbox en tu teléfono, con tu cuenta abierta.',
+      'how.2': 'Toca «Cargar mis canciones» y busca Dropbox. En iPhone está en «Explorar»; en Android, en el menú de tres rayas.',
+      'how.3': 'Entra a tu carpeta, marca las canciones y toca «Abrir». Usa wifi: son archivos grandes.',
+      'how.ios': 'En iPhone: si no sale Dropbox, abre la app Archivos, toca «Explorar», los tres puntos, «Editar» y actívalo. Agrega primero esta app a tu pantalla de inicio y carga ahí las canciones: Safari puede borrarlas si pasas 7 días sin abrir la página.',
+      'how.one': 'Si no te deja marcar varias, cárgalas una por una con el botón + de cada canción.',
+      'done': 'Listo: {n} cargadas.', 'done.1': 'Listo: 1 cargada.', 'done.0': 'No se cargó ninguna nueva.',
+      'done.repeated': '{n} ya estaban.', 'done.repeated.1': '1 ya estaba.',
+      'done.ignored': '{n} archivos no son de audio.', 'done.ignored.1': '1 archivo no es de audio.',
+      'done.empty': '{n} llegaron vacías: ábrelas primero en Dropbox para que se descarguen y vuelve a intentar.', 'done.empty.1': '1 llegó vacía: ábrela primero en Dropbox para que se descargue y vuelve a intentar.',
+      'done.session': '{n} no se pudieron guardar (falta espacio o es modo privado): suenan ahora, pero se pierden al cerrar.', 'done.session.1': '1 no se pudo guardar (falta espacio o es modo privado): suena ahora, pero se pierde al cerrar.',
+      'after': 'Al terminar la canción', 'after.stop': 'Parar', 'after.next': 'Seguir con otra', 'after.repeat': 'Repetir',
+      'timer': 'Apagar la música en', 'timer.0': 'Sin límite', 'timer.n': '{n} min',
+      'timer.help': 'Si tu cama vibra con la música, al parar la música para también la vibración.',
+      'g.sleep': 'Para dormir', 'g.sleep.d': 'Primero las que se sienten en la cama.',
+      'g.relax': 'Para relajarte', 'g.relax.d': 'Para bajar el estrés, de día o antes de acostarte.',
+      'g.pure': 'Solo vibración', 'g.pure.d': 'No son música: son para sentir la cama.',
+      'g.meditate': 'Para meditar y de ambiente', 'g.meditate.d': 'Para oír; no son de las que mueven la cama.',
+      'g.other': 'Otras tuyas', 'g.other.d': 'Canciones que cargaste y no están en nuestra lista.',
+      'headphones': 'con audífonos', 'silent': 'No se oye: es solo vibración.',
+      'session': 'solo por ahora', 'spotify': 'Oír en Spotify', 'store': 'Ver en Sound Oasis',
+      'more': 'Saber más', 'k.what': 'Qué es', 'k.use': 'Para qué', 'k.feel': 'Cómo se siente', 'k.proof': 'Qué se sabe', 'study': 'Ver el estudio ({who}, {year})',
+      'file': 'Tu archivo: {name} ({size})', 'remove': 'Quitar de este teléfono', 'remove.all': 'Quitar todas de este teléfono',
+      'remove.ask': '¿Quitar «{t}» de este teléfono? Tu archivo original no se borra.', 'remove.all.ask': '¿Quitar todas tus canciones de este teléfono? Tus archivos originales no se borran.', 'removed': 'Listo, se quitó.',
+      'play': 'Tocar {t}', 'pause': 'Pausar {t}', 'prev': 'Anterior', 'next': 'Siguiente', 'close': 'Parar y cerrar', 'seek': 'Punto de la canción', 'of': '{a} de {b}', 'left': 'Se apaga en {t}', 'playing': 'Sonando',
+      'err.play': 'Este teléfono no pudo tocar el archivo. Prueba con la versión MP3.', 'timer.end': 'Se cumplió el tiempo: música apagada.',
+      'care': 'Cuida la vibración',
+      'care.1': 'Empieza con la vibración baja y unos 10 minutos. Sube poco a poco, solo si te sientes bien.',
+      'care.2': 'Para dormir, usa «Apagar la música en», así la cama no vibra toda la noche.',
+      'care.3': 'No uses la vibración con marcapasos u otro implante, embarazo, epilepsia, trombosis, o una operación o lesión reciente.',
+      'foot': 'Datos de cada canción revisados en diciembre de 2026. La app no vende música ni gana nada con los enlaces.',
+      'home.text': '{n} canciones para dormir, relajarte y sentir tu cama, con una nota para conocer cada una.', 'home.btn': 'Abrir Vibroacústica'
+    },
+    en: {
+      'title': 'Vibroacoustic',
+      'subtitle': 'Music to sleep, relax and feel your vibroacoustic bed.',
+      'mark': 'You feel it on the bed',
+      'legend': 'This symbol marks tracks made to be felt on the bed: they come from a brand of vibroacoustic beds or equipment and their note is not too high to move it.',
+      'legend.more': 'We go by what each author publishes; we did not measure the files. The order is not about which works best: the ones you feel come first.',
+      'mine': 'Your songs',
+      'mine.why': 'These recordings belong to their authors, so the app does not include them. If you already have them, load them once: they are kept only on this phone and nobody else sees them.',
+      'mine.count': '{n} of {total} songs loaded', 'mine.others': 'plus {n} of your own', 'mine.size': '{s} on this phone',
+      'load': 'Load my songs', 'load.more': 'Load more', 'load.one': 'Load {t}',
+      'busy': 'Saving {i} of {n}… Do not close the app.', 'reading': 'Looking for your songs…',
+      'how': 'How to load them from Dropbox',
+      'how.1': 'Have the Dropbox app on your phone, signed in to your account.',
+      'how.2': 'Tap "Load my songs" and look for Dropbox. On iPhone it is under "Browse"; on Android, in the three-line menu.',
+      'how.3': 'Open your folder, select the songs and tap "Open". Use Wi-Fi: the files are large.',
+      'how.ios': 'On iPhone: if Dropbox is not there, open the Files app, tap "Browse", the three dots, "Edit" and turn it on. Add this app to your home screen first and load the songs there: Safari may delete them if you go 7 days without opening the page.',
+      'how.one': 'If it does not let you select several, load them one by one with the + button on each song.',
+      'done': 'Done: {n} loaded.', 'done.1': 'Done: 1 loaded.', 'done.0': 'No new songs were loaded.',
+      'done.repeated': '{n} were already here.', 'done.repeated.1': '1 was already here.',
+      'done.ignored': '{n} files are not audio.', 'done.ignored.1': '1 file is not audio.',
+      'done.empty': '{n} arrived empty: open them in Dropbox first so they download, then try again.', 'done.empty.1': '1 arrived empty: open it in Dropbox first so it downloads, then try again.',
+      'done.session': '{n} could not be saved (not enough space, or private mode): they play now but are lost when you close.', 'done.session.1': '1 could not be saved (not enough space, or private mode): it plays now but is lost when you close.',
+      'after': 'When the song ends', 'after.stop': 'Stop', 'after.next': 'Play another', 'after.repeat': 'Repeat',
+      'timer': 'Turn the music off in', 'timer.0': 'No limit', 'timer.n': '{n} min',
+      'timer.help': 'If your bed vibrates with the music, it stops when the music stops.',
+      'g.sleep': 'For sleep', 'g.sleep.d': 'The ones you feel on the bed come first.',
+      'g.relax': 'To relax', 'g.relax.d': 'To ease stress, during the day or before bed.',
+      'g.pure': 'Vibration only', 'g.pure.d': 'Not music: they are for feeling the bed.',
+      'g.meditate': 'To meditate and as background', 'g.meditate.d': 'For listening; these are not the ones that move the bed.',
+      'g.other': 'Others of yours', 'g.other.d': 'Songs you loaded that are not on our list.',
+      'headphones': 'with headphones', 'silent': 'You hear nothing: it is only vibration.',
+      'session': 'only for now', 'spotify': 'Listen on Spotify', 'store': 'See it at Sound Oasis',
+      'more': 'Learn more', 'k.what': 'What it is', 'k.use': 'What for', 'k.feel': 'How it feels', 'k.proof': 'What is known', 'study': 'See the study ({who}, {year})',
+      'file': 'Your file: {name} ({size})', 'remove': 'Remove from this phone', 'remove.all': 'Remove all from this phone',
+      'remove.ask': 'Remove "{t}" from this phone? Your original file is not deleted.', 'remove.all.ask': 'Remove all your songs from this phone? Your original files are not deleted.', 'removed': 'Done, removed.',
+      'play': 'Play {t}', 'pause': 'Pause {t}', 'prev': 'Previous', 'next': 'Next', 'close': 'Stop and close', 'seek': 'Position in the song', 'of': '{a} of {b}', 'left': 'Turns off in {t}', 'playing': 'Playing',
+      'err.play': 'This phone could not play the file. Try the MP3 version.', 'timer.end': 'Time is up: music off.',
+      'care': 'Be careful with vibration',
+      'care.1': 'Start with low vibration and about 10 minutes. Go up little by little, only if you feel well.',
+      'care.2': 'To sleep, use "Turn the music off in", so the bed does not vibrate all night.',
+      'care.3': 'Do not use the vibration with a pacemaker or other implant, pregnancy, epilepsy, thrombosis, or a recent operation or injury.',
+      'foot': 'Song details checked in December 2026. The app does not sell music and earns nothing from the links.',
+      'home.text': '{n} songs to sleep, relax and feel your bed, with a note about each one.', 'home.btn': 'Open Vibroacoustic'
+    }
+  };
+  function lang() { return document.documentElement.lang === 'es' ? 'es' : 'en'; }
+  function T(key, vars) {
+    var s = STR[lang()][key];
+    if (s == null) return key;
+    return vars ? s.replace(/\{(\w+)\}/g, function (m, k) { return vars[k] != null ? vars[k] : m; }) : s;
+  }
+  // "1 cargada" / "3 cargadas": uses the ".1" (or ".0") text when there is one
+  function Tn(key, n) { return T(STR.es[key + '.' + n] ? key + '.' + n : key, { n: n }); }
+  function esc(s) {
+    return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+    });
+  }
+  function icon(name) { return '<i class="fa-solid fa-' + name + '" aria-hidden="true"></i>'; }
+  var WAVES = '<svg class="vb-waves" viewBox="0 0 30 16" aria-hidden="true" focusable="false"><circle cx="15" cy="8" r="2.6"/><path d="M10 3.4a7 7 0 0 0 0 9.2M20 3.4a7 7 0 0 1 0 9.2M5.6 1a11.4 11.4 0 0 0 0 14M24.4 1a11.4 11.4 0 0 1 0 14"/></svg>';
+  function mark() { return '<span class="vb-mark" title="' + esc(T('mark')) + '">' + WAVES + '<span class="vb-sr">' + esc(T('mark')) + '</span></span>'; }
+
+  // =====================================================================
+  // Preferences and storage on the device
+  // =====================================================================
+  function loadPrefs() {
+    var p = {};
+    try { p = JSON.parse(localStorage.getItem(PREFS_KEY)) || {}; } catch (e) { /* defaults */ }
+    return {
+      after: ['stop', 'next', 'repeat'].indexOf(p.after) !== -1 ? p.after : 'stop',
+      timer: [0, 15, 30, 60].indexOf(p.timer) !== -1 ? p.timer : 0
+    };
+  }
+  function savePrefs() { try { localStorage.setItem(PREFS_KEY, JSON.stringify(prefs)); } catch (e) { /* only this visit */ } }
+
+  var dbPromise = null;
+  function openDb() {
+    if (!dbPromise) {
+      dbPromise = new Promise(function (resolve, reject) {
+        var req = indexedDB.open(DB_NAME, 1);
+        req.onupgradeneeded = function () {
+          req.result.createObjectStore('songs', { keyPath: 'id' }); // name, size... without the audio
+          req.result.createObjectStore('audio');                    // id -> Blob
+        };
+        req.onsuccess = function () {
+          req.result.onclose = function () { dbPromise = null; };
+          resolve(req.result);
+        };
+        req.onerror = function () { reject(req.error); };
+      });
+      dbPromise.catch(function () { dbPromise = null; });
+    }
+    return dbPromise;
+  }
+  // Runs `work(songsStore, audioStore)` in one transaction; resolves with the value it returned
+  // (or the result of the request it returned) once the data is really on disk.
+  function transaction(mode, work) {
+    return openDb().then(function (db) {
+      return new Promise(function (resolve, reject) {
+        var tx = db.transaction(['songs', 'audio'], mode);
+        var out = work(tx.objectStore('songs'), tx.objectStore('audio'));
+        tx.oncomplete = function () { resolve(out instanceof IDBRequest ? out.result : out); };
+        tx.onerror = tx.onabort = function () { reject(tx.error || new Error('aborted')); };
+      });
+    });
+  }
+  function readSongs() {
+    var list, keys, blobs;
+    return transaction('readonly', function (s, a) { list = s.getAll(); keys = a.getAllKeys(); blobs = a.getAll(); }).then(function () {
+      var byKey = {};
+      keys.result.forEach(function (k, i) { byKey[k] = blobs.result[i]; });
+      list.result.forEach(function (rec) {
+        if (!byKey[rec.id] || songs[rec.id]) return;
+        rec.blob = byKey[rec.id]; // a handle: the browser reads the disk only when it plays
+        songs[rec.id] = rec;
+      });
+    });
+  }
+  function ensureLoaded() {
+    if (!loaded) loaded = readSongs().catch(function () { /* no storage: songs last for this visit */ }).then(function () { ui.ready = true; render(); });
+    return loaded;
+  }
+  function saveSong(rec, blob) {
+    return transaction('readwrite', function (s, a) { s.put(rec); a.put(blob, rec.id); })
+      .then(function () { return transaction('readonly', function (s, a) { return a.get(rec.id); }); })
+      .then(function (kept) {
+        if (!kept || kept.size !== rec.size) throw new Error('not kept');
+        return kept;
+      });
+  }
+
+  // =====================================================================
+  // Loading the person's own files
+  // =====================================================================
+  function isApplePhone() { return /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1); }
+  // On iPhone the audio filter leads straight to Files. On Android it can hide Dropbox or grey
+  // out FLAC files, so nothing is filtered there and the app sorts out what is audio.
+  if (isApplePhone()) picker.setAttribute('accept', 'audio/*,.mp3,.flac,.m4a,.aac,.wav,.ogg');
+
+  function pick(target) {
+    if (ui.busy) return;
+    ui.target = target || null;
+    picker.multiple = !target;
+    picker.value = '';
+    picker.click();
+  }
+  picker.addEventListener('change', function () {
+    var files = Array.prototype.slice.call(picker.files || []);
+    if (files.length) importFiles(files, ui.target);
+  });
+
+  function importFiles(files, target) {
+    if (ui.busy) return Promise.resolve();
+    ui.busy = { i: 0, n: 0 }; ui.note = ''; render();
+    return ensureLoaded().then(function () {
+      var plan = V.planImport(files, Object.keys(songs), target), session = 0;
+      ui.busy.n = plan.save.length;
+      try { if (plan.save.length && navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(function () {}); } catch (e) { /* optional */ }
+      return plan.save.reduce(function (before, item) {
+        return before.then(function () {
+          ui.busy.i++; paintStatus();
+          var rec = { id: item.id, track: item.track, name: item.file.name, size: item.file.size, type: item.type, added: new Date().toISOString() };
+          var blob = item.file.slice(0, item.file.size, item.type);
+          return saveSong(rec, blob).then(function (kept) { rec.blob = kept; }, function () { rec.blob = blob; rec.session = true; session++; })
+            .then(function () { songs[rec.id] = rec; });
+        });
+      }, Promise.resolve()).then(function () {
+        var n = plan.save.length, text = [n > 1 ? T('done', { n: n }) : T('done.' + n)];
+        if (plan.repeated.length) text.push(Tn('done.repeated', plan.repeated.length));
+        if (plan.empty.length) text.push(Tn('done.empty', plan.empty.length));
+        if (plan.ignored.length) text.push(Tn('done.ignored', plan.ignored.length));
+        if (session) text.push(Tn('done.session', session));
+        ui.note = text.join(' ');
+        toast(text[0]);
+      });
+    }).then(finish, finish);
+    function finish() { ui.busy = null; render(); }
+  }
+
+  function removeSongs(ids, question) {
+    if (!window.confirm(question)) return;
+    if (ids.indexOf(player.id) !== -1) closePlayer();
+    transaction('readwrite', function (s, a) { ids.forEach(function (id) { s.delete(id); a.delete(id); }); })
+      .catch(function () { /* they were only in memory */ })
+      .then(function () { ids.forEach(function (id) { delete songs[id]; }); ui.note = ''; render(); toast(T('removed')); });
+  }
+
+  // =====================================================================
+  // Player
+  // =====================================================================
+  var audio = document.createElement('audio');
+  audio.preload = 'auto';
+  audio.setAttribute('playsinline', '');
+  // iPhone ignores volume changes from a page, so there the timer stops without a fade
+  audio.volume = 0.5;
+  var canFade = audio.volume === 0.5;
+  audio.volume = 1;
+
+  function songTitle(id) { var t = V.byId(id); return t ? t.title : V.prettyName((songs[id] || {}).name); }
+  function songArtist(id) { var t = V.byId(id); return t ? t.artist : ''; }
+  function groupOf(id) { var t = V.byId(id); return t ? t.group : 'other'; }
+  function otherIds() { return Object.keys(songs).filter(function (id) { return !songs[id].track; }).sort(function (a, b) { return songTitle(a).localeCompare(songTitle(b)); }); }
+  function queue() {
+    var g = groupOf(player.id);
+    return g === 'other' ? otherIds() : V.inGroup(g).map(function (t) { return t.id; }).filter(function (id) { return songs[id]; });
+  }
+  function isPlaying() { return player.id !== null && !audio.paused && !audio.ended; }
+
+  function toggle(id) {
+    if (player.id === id) { if (isPlaying()) pause(); else resume(); return; }
+    var wasPlaying = isPlaying();
+    open(id);
+    if (!wasPlaying) player.left = null; // a new listening session: the timer starts over
+    resume();
+  }
+  // Everything up to audio.play() runs inside the tap: phones refuse to start sound later
+  function open(id) {
+    var old = player.url;
+    player.id = id;
+    player.url = URL.createObjectURL(songs[id].blob);
+    audio.src = player.url;
+    if (old) URL.revokeObjectURL(old);
+  }
+  function resume() {
+    if (typeof window.stopGuidedSession === 'function') window.stopGuidedSession(); // one sound at a time
+    try { if ('audioSession' in navigator) navigator.audioSession.type = 'playback'; } catch (e) { /* older phones */ }
+    audio.loop = prefs.after === 'repeat';
+    audio.volume = 1;
+    if (player.left === null && prefs.timer) player.left = prefs.timer * 60;
+    player.last = Date.now();
+    var started = audio.play();
+    if (started) started.catch(function (e) { if (e && e.name === 'NotSupportedError') failed(); else paint(); });
+    takeMediaSession();
+    paint();
+  }
+  function pause() { audio.pause(); paint(); }
+  function step(dir) {
+    var id = V.neighbour(queue(), player.id, dir);
+    if (!id) return false;
+    open(id); resume();
+    return true;
+  }
+  function failed() { if (player.id === null) return; closePlayer(); toast(T('err.play')); }
+  function closePlayer() {
+    releaseMediaSession();
+    player.id = null; player.left = null;
+    audio.pause();
+    audio.removeAttribute('src'); audio.load();
+    if (player.url) { URL.revokeObjectURL(player.url); player.url = null; }
+    paint();
+  }
+
+  // The timer counts listening time only. It is checked with the audio's own events as well,
+  // because phones slow down page timers while the screen is locked.
+  function tick() {
+    var now = Date.now(), spent = (now - player.last) / 1000;
+    player.last = now;
+    if (isPlaying() && player.left !== null) {
+      player.left -= spent;
+      if (player.left <= 0) { player.left = null; audio.pause(); audio.volume = 1; toast(T('timer.end')); }
+      else if (canFade) audio.volume = Math.min(1, player.left / FADE_SECONDS);
+    }
+    paintTime();
+  }
+  audio.addEventListener('timeupdate', tick);
+  audio.addEventListener('durationchange', paintTime);
+  setInterval(function () { if (isPlaying()) tick(); }, 1000);
+  audio.addEventListener('playing', function () { player.last = Date.now(); paint(); });
+  audio.addEventListener('pause', function () { if (!audio.ended) paint(); });
+  audio.addEventListener('ended', function () {
+    if (prefs.after === 'next' && step(1)) return;
+    audio.currentTime = 0; player.left = null; paint();
+  });
+  audio.addEventListener('error', function () { if (audio.getAttribute('src')) failed(); });
+  // The sound lab, a guided session or the breathing exercise is starting: give way
+  document.addEventListener('sleeplab:audiostart', function () { releaseMediaSession(); if (player.id !== null) audio.pause(); });
+
+  // Lock-screen controls
+  var ACTIONS = {
+    play: function () { resume(); }, pause: pause, stop: function () { closePlayer(); },
+    previoustrack: function () { step(-1); }, nexttrack: function () { step(1); },
+    seekto: function (d) { if (d && isFinite(d.seekTime)) audio.currentTime = d.seekTime; }
+  };
+  function takeMediaSession() {
+    if (!('mediaSession' in navigator)) return;
+    player.owner = true;
+    try {
+      navigator.mediaSession.metadata = new MediaMetadata({
+        title: songTitle(player.id), artist: songArtist(player.id), album: 'SLEEP_LAB · ' + T('title'),
+        artwork: [{ src: '/icons/IMG_7864.png', sizes: '192x192', type: 'image/png' }, { src: '/icons/IMG_7865.png', sizes: '512x512', type: 'image/png' }]
+      });
+    } catch (e) { /* no artwork */ }
+    var q = queue();
+    Object.keys(ACTIONS).forEach(function (a) {
+      var off = (a === 'previoustrack' && !V.neighbour(q, player.id, -1)) || (a === 'nexttrack' && !V.neighbour(q, player.id, 1));
+      try { navigator.mediaSession.setActionHandler(a, off ? null : ACTIONS[a]); } catch (e) { /* unknown action */ }
+    });
+  }
+  function releaseMediaSession() {
+    if (!player.owner) return;
+    player.owner = false;
+    navigator.mediaSession.metadata = null;
+    navigator.mediaSession.playbackState = 'none';
+    Object.keys(ACTIONS).forEach(function (a) { try { navigator.mediaSession.setActionHandler(a, null); } catch (e) { /* unknown action */ } });
+  }
+
+  // =====================================================================
+  // Screen
+  // =====================================================================
+  function chips(action, value, options) {
+    return '<div class="sl-chips">' + options.map(function (o) {
+      return '<button type="button" class="sl-chip" id="vb-' + action + '-' + o[0] + '" data-vb="' + action + '" data-arg="' + o[0] + '" aria-pressed="' + (o[0] === value) + '">' + esc(o[1]) + '</button>';
+    }).join('') + '</div>';
+  }
+  function link(url, label, cls) { return '<a class="' + (cls || '') + '" href="' + esc(url) + '" target="_blank" rel="noopener">' + esc(label) + ' ' + icon('arrow-up-right-from-square') + '</a>'; }
+
+  function renderMine() {
+    var ids = Object.keys(songs), others = otherIds().length, n = ids.length - others;
+    var size = ids.reduce(function (sum, id) { return sum + (songs[id].session ? 0 : songs[id].size); }, 0);
+    var out = '<section class="sl-card' + (ids.length ? '' : ' sl-card-hero') + '"><h2 class="sl-h2">' + icon('folder-open') + ' ' + esc(T('mine')) + '</h2>';
+    out += ids.length
+      ? '<p class="sl-lead">' + esc(T('mine.count', { n: n, total: V.TRACKS.length })) + (others ? ' ' + esc(T('mine.others', { n: others })) : '') + '</p>' + (size ? '<p class="sl-muted sl-small">' + esc(T('mine.size', { s: V.fmtSize(size) })) + '</p>' : '')
+      : '<p class="sl-muted">' + esc(T('mine.why')) + '</p>';
+    out += '<div class="sl-row"><button type="button" class="sl-btn ' + (ids.length ? 'sl-btn-ghost' : 'sl-btn-primary sl-btn-block') + '" id="vb-load" data-vb="load"' + (ui.busy ? ' disabled' : '') + '>' + icon('plus') + ' ' + esc(T(ids.length ? 'load.more' : 'load')) + '</button></div>';
+    out += '<p class="vb-status" id="vb-status" role="status">' + esc(statusText()) + '</p>';
+    if (ids.length) {
+      out += '<p class="sl-label" id="vb-after-l">' + esc(T('after')) + '</p><div role="group" aria-labelledby="vb-after-l">' + chips('after', prefs.after, [['stop', T('after.stop')], ['next', T('after.next')], ['repeat', T('after.repeat')]]) + '</div>' +
+        '<p class="sl-label" id="vb-timer-l">' + esc(T('timer')) + '</p><div role="group" aria-labelledby="vb-timer-l">' + chips('timer', prefs.timer, [0, 15, 30, 60].map(function (m) { return [m, m ? T('timer.n', { n: m }) : T('timer.0')]; })) + '</div>' +
+        '<p class="sl-muted sl-small">' + esc(T('timer.help')) + '</p>';
+    }
+    out += '<details class="sl-details vb-how" data-key="how"' + (ui.open.how ? ' open' : '') + '><summary class="sl-label" id="vb-how">' + esc(T('how')) + '</summary><ol class="sl-list">' +
+      [1, 2, 3].map(function (i) { return '<li>' + esc(T('how.' + i)) + '</li>'; }).join('') + '</ol><p class="sl-muted sl-small">' + esc(T('how.one')) + '</p><p class="sl-muted sl-small">' + esc(T('how.ios')) + '</p>' +
+      '</details>';
+    if (ids.length) out += '<button type="button" class="sl-btn sl-btn-small sl-btn-quiet" id="vb-remove-all" data-vb="remove-all">' + icon('trash') + ' ' + esc(T('remove.all')) + '</button>';
+    return out + '</section>';
+  }
+  function statusText() { return ui.busy ? (ui.busy.i ? T('busy', { i: ui.busy.i, n: ui.busy.n }) : T('reading')) : ui.note; }
+  function paintStatus() { var el = document.getElementById('vb-status'); if (el) el.textContent = statusText(); }
+
+  function renderSong(id) {
+    var t = V.byId(id), song = songs[id], title = songTitle(id), on = player.id === id, text = t && t[lang()], src = t && V.sourceFor(id);
+    var meta = t ? [t.artist, t.time, t.hz, t.headphones ? T('headphones') : null] : [V.fmtSize(song.size)];
+    if (song && song.session) meta.push(T('session'));
+    var out = '<li class="vb-song' + (on ? ' vb-on' : '') + '" data-id="' + esc(id) + '">';
+    out += song
+      ? '<button type="button" class="vb-play" id="vb-play-' + esc(id) + '" data-vb="play" data-arg="' + esc(id) + '"></button>'
+      : '<button type="button" class="vb-play vb-add" id="vb-play-' + esc(id) + '" data-vb="load-one" data-arg="' + esc(id) + '" aria-label="' + esc(T('load.one', { t: title })) + '"' + (ui.busy ? ' disabled' : '') + '>' + icon('plus') + '</button>';
+    out += '<div class="vb-main"><h3 class="vb-title">' + esc(title) + (t && t.vibro ? ' ' + mark() : '') + '</h3><p class="vb-meta">' + esc(meta.filter(Boolean).join(' · ')) + '</p>';
+    if (t && t.silent) out += '<p class="vb-meta vb-silent">' + icon('volume-xmark') + ' ' + esc(T('silent')) + '</p>';
+    if (t && !song) out += link(t.link.url, T(t.link.kind), 'vb-link');
+    out += '<details class="sl-details vb-more" data-key="' + esc(id) + '"' + (ui.open[id] ? ' open' : '') + '><summary id="vb-more-' + esc(id) + '">' + esc(T('more')) + '<span class="vb-sr"> – ' + esc(title) + '</span></summary>';
+    if (t) out += '<dl class="vb-info">' + ['what', 'use', 'feel', 'proof'].map(function (k) { return '<dt>' + esc(T('k.' + k)) + '</dt><dd>' + esc(text[k]) + '</dd>'; }).join('') + '</dl>';
+    if (src) out += '<p>' + link(src.url, T('study', src)) + '</p>';
+    if (t && song) out += '<p>' + link(t.link.url, T(t.link.kind)) + '</p>';
+    if (song) out += '<p class="sl-muted sl-small vb-file-name">' + esc(T('file', { name: song.name, size: V.fmtSize(song.size) })) + '</p><button type="button" class="sl-btn sl-btn-small sl-btn-quiet" id="vb-remove-' + esc(id) + '" data-vb="remove" data-arg="' + esc(id) + '">' + icon('trash') + ' ' + esc(T('remove')) + '</button>';
+    return out + '</details></div></li>';
+  }
+  function renderGroup(g, ids) {
+    return '<section class="sl-card"><h2 class="sl-h2">' + icon({ sleep: 'moon', relax: 'spa', pure: 'bed', meditate: 'om', other: 'music' }[g]) + ' ' + esc(T('g.' + g)) + '</h2><p class="sl-muted sl-small">' + esc(T('g.' + g + '.d')) + '</p><ul class="vb-list">' + ids.map(renderSong).join('') + '</ul></section>';
+  }
+
+  function render() {
+    var active = document.activeElement, focusId = active && root.contains(active) ? active.id : null, others = otherIds();
+    root.innerHTML = '<header class="sl-head"><h1 class="sl-h1">' + icon('wave-square') + ' ' + esc(T('title')) + '</h1><p class="sl-muted">' + esc(T('subtitle')) + '</p></header>' +
+      '<div class="vb-legend"><p>' + mark() + ' ' + esc(T('legend')) + '</p><p class="sl-muted sl-small">' + esc(T('legend.more')) + '</p></div>' +
+      renderMine() +
+      V.GROUPS.map(function (g) { return renderGroup(g, V.inGroup(g).map(function (t) { return t.id; })); }).join('') +
+      (others.length ? renderGroup('other', others) : '') +
+      '<section class="sl-card"><h2 class="sl-h2">' + icon('triangle-exclamation') + ' ' + esc(T('care')) + '</h2><ul class="sl-ev-list">' + [1, 2, 3].map(function (i) { return '<li>' + esc(T('care.' + i)) + '</li>'; }).join('') + '</ul></section>' +
+      '<p class="sl-disclaimer">' + esc(T('foot')) + '</p>';
+    if (focusId) { var el = document.getElementById(focusId); if (el) el.focus({ preventScroll: true }); }
+    if (homeCta) homeCta.innerHTML = '<div class="sl-home"><div class="vb-home"><h2 class="sl-h2">' + icon('wave-square') + ' ' + esc(T('title')) + '</h2><p>' + esc(T('home.text', { n: V.TRACKS.length })) + '</p><button type="button" class="sl-btn sl-btn-ghost" data-vb="view">' + esc(T('home.btn')) + '</button></div></div>';
+    paint();
+  }
+
+  // Player bar, always the same element, above the navigation
+  var bar = document.createElement('div');
+  bar.id = 'vb-bar'; bar.className = 'vb-bar'; bar.hidden = true;
+  bar.setAttribute('role', 'region'); bar.setAttribute('data-no-translate', '');
+  bar.innerHTML = '<div class="vb-bar-in"><div class="vb-bar-top"><p class="vb-bar-title"><b id="vb-bar-name"></b><span id="vb-bar-left"></span></p>' +
+    [['prev', 'backward-step'], ['toggle', 'play'], ['next', 'forward-step'], ['close', 'xmark']].map(function (b) { return '<button type="button" class="vb-bar-btn" id="vb-bar-' + b[0] + '" data-vb="bar-' + b[0] + '">' + icon(b[1]) + '</button>'; }).join('') +
+    '</div><div class="vb-bar-seek"><span id="vb-now">0:00</span><input type="range" id="vb-seek" min="0" max="1" step="1" value="0"><span id="vb-total">0:00</span></div></div>';
+  document.body.appendChild(bar);
+  var seek = document.getElementById('vb-seek');
+  function setLabel(id, text) { var el = document.getElementById(id); el.setAttribute('aria-label', text); el.title = text; return el; }
+
+  function paint() {
+    var on = isPlaying();
+    root.querySelectorAll('[data-vb="play"]').forEach(function (b) {
+      var mine = b.dataset.arg === player.id, playing = mine && on;
+      b.innerHTML = icon(playing ? 'pause' : 'play');
+      b.setAttribute('aria-label', T(playing ? 'pause' : 'play', { t: songTitle(b.dataset.arg) }));
+      b.closest('.vb-song').classList.toggle('vb-on', mine);
+    });
+    bar.hidden = player.id === null;
+    document.body.classList.toggle('vb-has-bar', player.id !== null);
+    if (player.owner) navigator.mediaSession.playbackState = on ? 'playing' : 'paused';
+    if (player.id === null) return;
+    var title = songTitle(player.id), q = queue();
+    bar.setAttribute('aria-label', T('title'));
+    document.getElementById('vb-bar-name').textContent = title;
+    setLabel('vb-bar-toggle', T(on ? 'pause' : 'play', { t: title })).innerHTML = icon(on ? 'pause' : 'play');
+    setLabel('vb-bar-prev', T('prev')).disabled = !V.neighbour(q, player.id, -1);
+    setLabel('vb-bar-next', T('next')).disabled = !V.neighbour(q, player.id, 1);
+    setLabel('vb-bar-close', T('close'));
+    seek.setAttribute('aria-label', T('seek'));
+    paintTime();
+  }
+  function paintTime() {
+    if (player.id === null) return;
+    var total = isFinite(audio.duration) ? audio.duration : 0, now = ui.drag ? Number(seek.value) : audio.currentTime;
+    seek.max = Math.max(1, Math.floor(total));
+    if (!ui.drag) seek.value = Math.floor(now);
+    var a = V.fmtTime(now), b = V.fmtTime(total);
+    seek.setAttribute('aria-valuetext', T('of', { a: a, b: b }));
+    document.getElementById('vb-now').textContent = a;
+    document.getElementById('vb-total').textContent = b;
+    document.getElementById('vb-bar-left').textContent = player.left !== null ? T('left', { t: V.fmtTime(Math.ceil(player.left)) }) : songArtist(player.id);
+    if (player.owner && total && navigator.mediaSession.setPositionState) {
+      try { navigator.mediaSession.setPositionState({ duration: total, position: Math.min(total, audio.currentTime), playbackRate: 1 }); } catch (e) { /* not ready */ }
+    }
+  }
+  seek.addEventListener('input', function () { ui.drag = true; paintTime(); });
+  seek.addEventListener('blur', function () { ui.drag = false; });
+  seek.addEventListener('change', function () { ui.drag = false; audio.currentTime = Number(seek.value); paintTime(); });
+
+  function toast(msg) {
+    var el = document.getElementById('sl-toast');
+    if (!el) {
+      el = document.createElement('div'); el.id = 'sl-toast'; el.className = 'sl-toast'; el.setAttribute('role', 'status'); el.setAttribute('data-no-translate', '');
+      document.body.appendChild(el);
+    }
+    el.textContent = msg; el.classList.add('on');
+    clearTimeout(ui.toastTimer);
+    ui.toastTimer = setTimeout(function () { el.classList.remove('on'); }, 3200);
+  }
+
+  // =====================================================================
+  // Events
+  // =====================================================================
+  document.addEventListener('click', function (ev) {
+    var b = ev.target.closest && ev.target.closest('[data-vb]');
+    if (!b) return;
+    var arg = b.dataset.arg;
+    switch (b.dataset.vb) {
+      case 'view': window.showView('vibro'); break;
+      case 'load': pick(); break;
+      case 'load-one': pick(arg); break;
+      case 'play': toggle(arg); break;
+      case 'after': prefs.after = arg; savePrefs(); audio.loop = arg === 'repeat'; render(); break;
+      case 'timer': prefs.timer = Number(arg); savePrefs(); player.left = player.id !== null && prefs.timer ? prefs.timer * 60 : null; player.last = Date.now(); audio.volume = 1; render(); break;
+      case 'remove': removeSongs([arg], T('remove.ask', { t: songTitle(arg) })); break;
+      case 'remove-all': removeSongs(Object.keys(songs), T('remove.all.ask')); break;
+      case 'bar-toggle': toggle(player.id); break;
+      case 'bar-prev': step(-1); break;
+      case 'bar-next': step(1); break;
+      case 'bar-close': closePlayer(); break;
+    }
+  });
+  // Remember which notes are open, so a repaint does not close them
+  root.addEventListener('toggle', function (ev) { var k = ev.target.dataset && ev.target.dataset.key; if (k) ui.open[k] = ev.target.open; }, true);
+  document.addEventListener('sleeplab:langchange', render);
+  document.addEventListener('sleeplab:viewchange', function (ev) { if (ev.detail && ev.detail.view === 'vibro') ensureLoaded(); });
+
+  // For tests and debugging
+  window.VibroApp = {
+    importFiles: importFiles,
+    getState: function () {
+      return {
+        ready: !!ui.ready, busy: !!ui.busy, note: ui.note, prefs: Object.assign({}, prefs), id: player.id, playing: isPlaying(), left: player.left, time: audio.currentTime, duration: audio.duration, loop: audio.loop,
+        songs: Object.keys(songs).map(function (id) { var s = songs[id]; return { id: id, track: s.track, name: s.name, size: s.size, type: s.type, session: !!s.session }; })
+      };
+    }
+  };
+
+  render();
+  if (section.style.display !== 'none') ensureLoaded();
+})();
