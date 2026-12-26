@@ -31,7 +31,6 @@
 .vb-end { display: flex; flex-direction: column; align-items: flex-start; gap: 12px; }
 .vb-end:empty { display: none; }
 .vb-end .sl-btn { min-height: 44px; }
-.vb-own { border-top: 1px solid rgba(255, 255, 255, 0.09); padding-top: 14px; }
 
 /* Songs */
 .vb-list { list-style: none; margin: 8px 0 0; padding: 0; }

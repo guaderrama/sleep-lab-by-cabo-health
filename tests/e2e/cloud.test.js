@@ -93,6 +93,21 @@ test('the songs stay closed until the password is typed, and then they play over
   assert.deepEqual(errors, []);
 });
 
+test('with the collection closed, only the password is asked for: loading files waits inside its fold', async (t) => {
+  const { page } = await open(t);
+  assert.match(await page.textContent('#vb-login'), /Contraseña de la música/);
+  assert.equal(await page.locator('#vb-load').isVisible(), false);
+  assert.equal(await page.locator('[data-vb="load-one"]').count(), 0, 'no song asks for its file');
+  await page.click('#vb-play-weightless');
+  assert.equal(await page.evaluate(() => document.activeElement.id), 'vb-pass', 'touching a song leads to the password');
+  // Whoever has no password can still use their own files
+  await page.click('#vb-how');
+  const [chooser] = await Promise.all([page.waitForEvent('filechooser'), page.click('#vb-load')]);
+  await chooser.setFiles({ name: 'Weightless.wav', mimeType: 'audio/wav', buffer: wav(3) });
+  await until(page, () => !!document.querySelector('#vb-play-weightless:not(.vb-add)'));
+  assert.ok(await page.locator('[data-vb="load-one"]').count() > 0);
+});
+
 test('too many tries, and no connection, are explained', async (t) => {
   const { page, cloud } = await open(t);
   for (let i = 0; i < 7; i++) {

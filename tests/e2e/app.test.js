@@ -269,8 +269,8 @@ test('offline: after one visit the app, its libraries and My Sleep work without 
   await page.evaluate(() => navigator.serviceWorker.ready);
   // waitForFunction does not wait for async functions, so the cache is polled with evaluate
   const cached = () => page.evaluate(async () => {
-    if (!(await caches.keys()).includes('sleeplab-v10')) return false;
-    const cache = await caches.open('sleeplab-v10');
+    if (!(await caches.keys()).includes('sleeplab-v11')) return false;
+    const cache = await caches.open('sleeplab-v11');
     return (await Promise.all(['/js/sleep-app.js', '/js/vibro-core.js', '/js/vibro-app.js', '/css/vibro-app.css', '/vendor/fontawesome/webfonts/fa-solid-900.woff2'].map((u) => cache.match(u)))).every(Boolean);
   });
   let ready = false;

@@ -48,9 +48,9 @@
       'mine': 'Tus canciones',
       'mine.why': 'Estas grabaciones son de sus autores, por eso la app no las trae incluidas. Si ya las tienes, cárgalas una vez: se guardan solo en este teléfono y nadie más las ve.',
       'mine.count': '{n} de {total} canciones cargadas', 'mine.others': 'y {n} más tuyas', 'mine.others.1': 'y 1 más tuya', 'mine.size': '{s} en este teléfono',
-      'lock': '¿Tienes la contraseña? Escríbela y las canciones salen listas para tocar.', 'lock.label': 'Contraseña de la música', 'lock.show': 'Ver', 'lock.hide': 'Ocultar', 'lock.enter': 'Entrar', 'lock.wait': 'Revisando…',
+      'lock': 'Las canciones ya están aquí. Escribe la contraseña y salen listas para tocar.', 'lock.one': 'Escribir la contraseña para tocar {t}', 'lock.label': 'Contraseña de la música', 'lock.show': 'Ver', 'lock.hide': 'Ocultar', 'lock.enter': 'Entrar', 'lock.wait': 'Revisando…',
       'lock.bad': 'Esa no es la contraseña. Revísala e inténtalo otra vez.', 'lock.many': 'Fueron muchos intentos seguidos. Espera un minuto y prueba otra vez.', 'lock.net': 'No pudimos conectar. Revisa tu internet e inténtalo otra vez.',
-      'lock.own': 'Si no la tienes, puedes cargar tus propios archivos. Se guardan solo en este teléfono y nadie más los ve.',
+      'lock.own': 'No hace falta si tienes la contraseña. Si no la tienes, puedes cargar tus propios archivos: se guardan solo en este teléfono y nadie más los ve.',
       'open': '{n} canciones listas para tocar', 'open.1': '1 canción lista para tocar', 'open.help': 'Suenan por internet. Para que una no se corte en la noche, o para oírla sin internet, abre su «Saber más» y guárdala en este teléfono.', 'open.ok': 'Listo: ya puedes tocar tus canciones.',
       'offline': 'No pudimos conectar con tu música. Revisa tu internet.', 'offline.again': 'Intentar otra vez', 'offline.n': '{n} canciones suenan sin internet', 'offline.n.1': '1 canción suena sin internet', 'offline.n.0': 'No hay canciones guardadas en este teléfono',
       'kept.count': '{n} guardadas en este teléfono ({s})', 'kept.count.1': '1 guardada en este teléfono ({s})',
@@ -101,9 +101,9 @@
       'mine': 'Your songs',
       'mine.why': 'These recordings belong to their authors, so the app does not include them. If you already have them, load them once: they are kept only on this phone and nobody else sees them.',
       'mine.count': '{n} of {total} songs loaded', 'mine.others': 'plus {n} of your own', 'mine.others.1': 'plus 1 of your own', 'mine.size': '{s} on this phone',
-      'lock': 'Do you have the password? Type it and the songs are ready to play.', 'lock.label': 'Music password', 'lock.show': 'Show', 'lock.hide': 'Hide', 'lock.enter': 'Enter', 'lock.wait': 'Checking…',
+      'lock': 'The songs are already here. Type the password and they are ready to play.', 'lock.one': 'Type the password to play {t}', 'lock.label': 'Music password', 'lock.show': 'Show', 'lock.hide': 'Hide', 'lock.enter': 'Enter', 'lock.wait': 'Checking…',
       'lock.bad': 'That is not the password. Check it and try again.', 'lock.many': 'Too many tries in a row. Wait a minute and try again.', 'lock.net': 'We could not connect. Check your internet and try again.',
-      'lock.own': 'If you do not have it, you can load your own files. They are kept only on this phone and nobody else sees them.',
+      'lock.own': 'You do not need this if you have the password. If you do not, you can load your own files: they are kept only on this phone and nobody else sees them.',
       'open': '{n} songs ready to play', 'open.1': '1 song ready to play', 'open.help': 'They play over the internet. So that one does not cut off at night, or to hear it without internet, open its "Learn more" and keep it on this phone.', 'open.ok': 'Done: you can play your songs now.',
       'offline': 'We could not reach your music. Check your internet.', 'offline.again': 'Try again', 'offline.n': '{n} songs play without internet', 'offline.n.1': '1 song plays without internet', 'offline.n.0': 'There are no songs kept on this phone',
       'kept.count': '{n} kept on this phone ({s})', 'kept.count.1': '1 kept on this phone ({s})',
@@ -712,20 +712,21 @@
     } else if (ids.length) {
       out += '<p class="sl-lead">' + esc(T('mine.count', { n: n, total: V.TRACKS.length })) + (others ? ' ' + esc(Tn('mine.others', others)) : '') + '</p>' + (stored ? '<p class="sl-muted sl-small">' + esc(T('mine.size', { s: size })) + '</p>' : '');
     }
-    if (locked) out += renderLogin() + '<p class="sl-muted sl-small vb-own">' + esc(T('lock.own')) + '</p>';
+    if (locked) out += renderLogin();
     else if (main && cloud.short) out += '<p class="vb-error">' + esc(T('short')) + '</p>';
     else if (main) out += '<p class="sl-muted">' + esc(T('mine.why')) + '</p>';
     else if (cloud.state === 'unknown' && !any) out += '<p class="sl-muted">' + esc(T('reading')) + '</p>';
-    var label = some ? 'phone' : ids.length ? 'load.more' : 'load';
+    // Loading files is only the way in when there is no collection: otherwise it waits inside its fold
+    var fold = some || locked, label = fold ? 'phone' : ids.length ? 'load.more' : 'load';
     var load = '<div class="sl-row"><button type="button" class="sl-btn ' + (main ? 'sl-btn-primary sl-btn-block' : 'sl-btn-ghost') + '" id="vb-load" data-vb="load"' + (ui.busy ? ' disabled' : '') + '>' + icon('plus') + ' ' + esc(T(label)) + '</button></div>';
-    if (!some) out += load;
+    if (!fold) out += load;
     out += '<p class="vb-status" id="vb-status">' + esc(statusText()) + '</p>';
     if (any) {
       out += '<p class="sl-label" id="vb-after-l">' + esc(T('after')) + '</p><div role="group" aria-labelledby="vb-after-l">' + chips('after', prefs.after, [['stop', T('after.stop')], ['next', T('after.next')], ['repeat', T('after.repeat')]]) + '</div>' +
         '<p class="sl-label" id="vb-timer-l">' + esc(T('timer')) + '</p><div role="group" aria-labelledby="vb-timer-l">' + chips('timer', prefs.timer, [0, 15, 30, 60].map(function (m) { return [m, m ? T('timer.n', { n: m }) : T('timer.0')]; })) + '</div>' +
         '<p class="sl-muted sl-small">' + esc(T('timer.help')) + '</p>';
     }
-    out += '<details class="sl-details vb-how" data-key="how"' + (ui.open.how ? ' open' : '') + '><summary class="sl-label" id="vb-how">' + esc(T(some ? 'phone' : 'how')) + '</summary>' + (some ? load : '') + '<ol class="sl-list">' +
+    out += '<details class="sl-details vb-how" data-key="how"' + (ui.open.how ? ' open' : '') + '><summary class="sl-label" id="vb-how">' + esc(T(fold ? 'phone' : 'how')) + '</summary>' + (locked ? '<p class="sl-muted sl-small">' + esc(T('lock.own')) + '</p>' : '') + (fold ? load : '') + '<ol class="sl-list">' +
       [1, 2, 3].map(function (i) { return '<li>' + esc(T('how.' + i, { b: T(label) })) + '</li>'; }).join('') + '</ol><p class="sl-muted sl-small">' + esc(T('how.one')) + '</p><p class="sl-muted sl-small">' + esc(T('how.ios')) + '</p>' +
       '</details>';
     out += '<div class="vb-end">';
@@ -753,6 +754,8 @@
     var out = '<li class="vb-song' + (on ? ' vb-on' : '') + '" data-id="' + esc(id) + '">';
     out += song || remote
       ? '<button type="button" class="vb-play" id="vb-play-' + esc(id) + '" data-vb="play" data-arg="' + esc(id) + '"></button>'
+      : cloud.state === 'locked' && !Object.keys(songs).length
+      ? '<button type="button" class="vb-play vb-add" id="vb-play-' + esc(id) + '" data-vb="unlock" aria-label="' + esc(T('lock.one', { t: title })) + '">' + icon('lock') + '</button>'
       : '<button type="button" class="vb-play vb-add" id="vb-play-' + esc(id) + '" data-vb="load-one" data-arg="' + esc(id) + '" aria-label="' + esc(T('load.one', { t: title })) + '"' + (ui.busy ? ' disabled' : '') + '>' + icon('plus') + '</button>';
     out += '<div class="vb-main"><h3 class="vb-title">' + esc(title) + (t && t.vibro ? ' ' + mark() : '') + '</h3><p class="vb-meta">' + esc(meta.filter(Boolean).join(' · ')) + '</p>';
     if (t && t.silent) out += '<p class="vb-meta vb-silent">' + icon('volume-xmark') + ' ' + esc(T('silent')) + '</p>';
@@ -878,6 +881,7 @@
       case 'view': window.showView('vibro'); break;
       case 'load': pick(); break;
       case 'load-one': pick(arg); break;
+      case 'unlock': showLogin(); break;
       case 'play': toggle(arg); break;
       case 'after': prefs.after = arg; savePrefs(); audio.loop = arg === 'repeat'; render(); break;
       case 'timer': prefs.timer = Number(arg); savePrefs(); player.left = player.id !== null && prefs.timer ? prefs.timer * 60 : null; player.last = Date.now(); audio.volume = 1; render(); break;
