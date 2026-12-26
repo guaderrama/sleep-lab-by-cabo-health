@@ -267,16 +267,23 @@ test('offline: after one visit the app, its libraries and My Sleep work without 
   page.on('pageerror', (e) => errors.push(e.message));
   await page.goto(server.url + '/', { waitUntil: 'load' });
   await page.evaluate(() => navigator.serviceWorker.ready);
-  await page.waitForFunction(async () => (await caches.keys()).includes('sleeplab-v3'));
-  await page.waitForFunction(async () => {
-    const cache = await caches.open('sleeplab-v3');
-    return !!(await cache.match('/js/sleep-app.js')) && !!(await cache.match('/vendor/fontawesome/webfonts/fa-solid-900.woff2'));
+  // waitForFunction does not wait for async functions, so the cache is polled with evaluate
+  const cached = () => page.evaluate(async () => {
+    if (!(await caches.keys()).includes('sleeplab-v12')) return false;
+    const cache = await caches.open('sleeplab-v12');
+    return (await Promise.all(['/js/sleep-app.js', '/js/vibro-core.js', '/js/vibro-app.js', '/css/vibro-app.css', '/vendor/fontawesome/webfonts/fa-solid-900.woff2'].map((u) => cache.match(u)))).every(Boolean);
   });
+  let ready = false;
+  for (let i = 0; i < 50 && !ready; i++) { ready = await cached(); if (!ready) await page.waitForTimeout(100); }
+  assert.ok(ready, 'everything the app needs is in the v6 cache');
   await ctx.setOffline(true);
   await page.reload({ waitUntil: 'load' });
   assert.equal(await page.evaluate(() => typeof window.SleepCore === 'object' && typeof window.gsap === 'object'), true);
   await goSleep(page);
   assert.match(await page.textContent('#sl-root'), /My Sleep/);
+  await page.evaluate(() => window.showView('vibro'));
+  await page.waitForFunction(() => window.VibroApp.getState().ready);
+  assert.equal(await page.locator('.vb-song').count(), 27);
   assert.deepEqual(errors, []);
   await ctx.close();
 });
@@ -284,7 +291,7 @@ test('offline: after one visit the app, its libraries and My Sleep work without 
 test('no script errors in any view, in both languages', async () => {
   const { ctx, page, errors } = await open();
   for (const lang of ['en', 'es']) {
-    for (const v of ['home', 'sleep', 'tools', 'learn', 'resources']) {
+    for (const v of ['home', 'sleep', 'vibro', 'tools', 'learn', 'resources']) {
       await page.evaluate((view) => window.showView(view), v);
       await page.waitForTimeout(100);
     }

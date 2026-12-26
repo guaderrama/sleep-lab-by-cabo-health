@@ -1,0 +1,26 @@
+{
+  "$schema": "https://unpkg.com/wrangler@4/config-schema.json",
+  "name": "sleep-lab",
+  "main": "worker/index.mjs",
+  "compatibility_date": "2026-12-01",
+  "workers_dev": true,
+  "preview_urls": false,
+  "observability": { "enabled": true },
+  "build": { "command": "node scripts/build-site.js" },
+  "assets": {
+    "directory": "./dist",
+    "binding": "ASSETS",
+    // Files under their exact name: the service worker stores /index.html and /offline.html, and a
+    // redirect stored there would break the app without a connection
+    "html_handling": "none",
+    "not_found_handling": "single-page-application",
+    "run_worker_first": ["/api/*"]
+  },
+  // The owner's songs. Private: this bucket must never get a public address.
+  "r2_buckets": [{ "binding": "MUSIC", "bucket_name": "sleep-lab-musica" }],
+  "ratelimits": [
+    { "name": "LOGIN_VISITOR", "namespace_id": "72601", "simple": { "limit": 6, "period": 60 } },
+    { "name": "LOGIN_TOTAL", "namespace_id": "72602", "simple": { "limit": 40, "period": 60 } }
+  ]
+  // Secrets, set in the dashboard: MUSIC_PASSWORD (8 characters or more), SESSION_KEY (random, 32 or more)
+}

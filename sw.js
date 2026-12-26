@@ -2,7 +2,7 @@
 // Enables offline functionality and caching
 
 // Bump on every deploy that changes cached files so clients drop stale copies
-const CACHE_NAME = 'sleeplab-v3';
+const CACHE_NAME = 'sleeplab-v12';
 const OFFLINE_URL = '/offline.html';
 
 // Files to cache immediately on install
@@ -13,8 +13,11 @@ const PRECACHE_ASSETS = [
   '/offline.html',
   '/css/tailwind.css',
   '/css/sleep-app.css',
+  '/css/vibro-app.css',
   '/js/sleep-core.js',
   '/js/sleep-app.js',
+  '/js/vibro-core.js',
+  '/js/vibro-app.js',
   // Libraries served from this site (vendor/README.md)
   '/vendor/gsap/gsap.min.js',
   '/vendor/gsap/ScrollTrigger.min.js',
@@ -91,6 +94,12 @@ self.addEventListener('fetch', (event) => {
 
   // Skip chrome-extension and other non-http(s) requests
   if (!url.protocol.startsWith('http')) {
+    return;
+  }
+
+  // The private songs and their password (worker/index.mjs) go straight to the network: never
+  // stored here, and the browser asks for audio in pieces by itself
+  if (url.origin === location.origin && url.pathname.startsWith('/api/')) {
     return;
   }
 

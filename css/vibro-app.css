@@ -1,0 +1,97 @@
+/* SLEEP_LAB "Vibroacústica" (js/vibro-app.js). Builds on css/sleep-app.css. */
+
+.vb-sr {
+  position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0;
+}
+
+/* The symbol for tracks made to be felt on the bed */
+.vb-mark {
+  display: inline-flex; align-items: center; vertical-align: middle; padding: 3px 7px; border-radius: 999px;
+  background: rgba(0, 243, 255, 0.14); border: 1px solid var(--primary-glow); color: var(--primary-glow);
+}
+.vb-waves { width: 26px; height: 14px; display: block; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; }
+.vb-waves circle { fill: currentColor; stroke: none; }
+.vb-legend { border-left: 3px solid var(--primary-glow); padding: 2px 0 2px 14px; margin: 0 0 18px; }
+.vb-legend p { margin: 0; }
+.vb-legend p + p { margin-top: 6px; }
+
+.vb-status { margin: 10px 0 0; color: #e4e4e7; font-weight: 600; }
+.vb-status:empty { display: none; }
+.vb-how { margin-top: 10px; }
+.vb-how summary { min-height: 44px; display: flex; align-items: center; text-decoration: underline; text-underline-offset: 3px; }
+.vb-how p { margin: 10px 0 0; }
+
+/* Password of the private collection */
+.vb-login { margin: 0 0 14px; }
+.vb-pass { display: flex; align-items: center; gap: 8px; }
+.vb-pass .sl-input { flex: 1 1 auto; min-width: 0; }
+.vb-error { margin: 8px 0 0; color: #fca5a5; font-weight: 600; }
+.vb-error:empty { display: none; }
+.vb-login .sl-btn-block { margin-top: 14px; }
+.vb-end { display: flex; flex-direction: column; align-items: flex-start; gap: 12px; }
+.vb-end:empty { display: none; }
+.vb-end .sl-btn { min-height: 44px; }
+
+/* Songs */
+.vb-list { list-style: none; margin: 8px 0 0; padding: 0; }
+.vb-song { display: grid; grid-template-columns: 52px minmax(0, 1fr); gap: 12px; padding: 14px 0 6px; border-top: 1px solid rgba(255, 255, 255, 0.09); }
+.vb-album { padding: 18px 0 10px; border-top: 1px solid rgba(255, 255, 255, 0.09); color: #e4e4e7; font-weight: 700; }
+.vb-album i { color: var(--primary-glow); margin-right: 4px; }
+.vb-album + .vb-song { border-top: 0; padding-top: 4px; }
+.vb-play {
+  width: 52px; height: 52px; border-radius: 50%; border: 1px solid var(--primary-glow); background: var(--primary-glow); color: #000;
+  font-size: 1.15rem; cursor: pointer; display: flex; align-items: center; justify-content: center;
+}
+.vb-play .fa-play { transform: translateX(1px); }
+.vb-add { background: transparent; color: var(--primary-glow); border-style: dashed; }
+.vb-play:disabled { opacity: 0.4; cursor: not-allowed; }
+.vb-main { min-width: 0; }
+.vb-title { font-family: 'Inter', sans-serif; font-size: 1.08rem; font-weight: 700; color: #fff; margin: 0; line-height: 1.35; overflow-wrap: anywhere; }
+.vb-on .vb-title { color: var(--primary-glow); }
+.vb-meta { margin: 2px 0 0; color: #a1a1aa; font-size: 0.92rem; }
+.vb-silent { color: #e4e4e7; }
+.sl-container a.vb-link { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; font-size: 0.95rem; margin-right: 18px; }
+.sl-container a i { font-size: 0.75em; }
+.vb-more summary { min-height: 44px; display: inline-flex; align-items: center; color: #d4d4d8; font-size: 0.95rem; text-decoration: underline; text-underline-offset: 3px; }
+.vb-info { margin: 0 0 8px; }
+.vb-info dt { font-weight: 700; color: #fff; font-size: 0.92rem; margin-top: 10px; }
+.vb-info dt:first-child { margin-top: 0; }
+.vb-info dd { margin: 0; color: #d4d4d8; font-size: 1rem; }
+.vb-more p { margin: 8px 0; }
+.vb-file-name { overflow-wrap: anywhere; }
+
+/* Home card */
+#home-vibro-cta { padding: 14px 16px 0; }
+.vb-home {
+  max-width: 760px; margin: 0 auto; border: 1px solid rgba(255, 255, 255, 0.14); background: var(--card-bg); border-radius: 20px; padding: 20px;
+  font-size: 1.05rem; line-height: 1.55; color: #e4e4e7;
+}
+.vb-home p { margin: 0 0 12px; }
+
+/* Player bar, just above the navigation */
+.vb-bar {
+  position: fixed; left: 0; right: 0; z-index: 99; bottom: calc(60px + max(0.4rem, env(safe-area-inset-bottom)));
+  background: rgba(11, 11, 24, 0.98); border-top: 1px solid var(--primary-glow);
+}
+.vb-bar[hidden] { display: none; }
+.vb-bar-in { max-width: 760px; margin: 0 auto; padding: 8px 12px 6px; }
+.vb-bar-top { display: flex; align-items: center; gap: 2px; }
+.vb-bar-title { flex: 1 1 auto; min-width: 0; margin: 0; line-height: 1.3; color: #fff; }
+.vb-bar-title b, .vb-bar-title span { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.vb-bar-title span { color: #a1a1aa; font-size: 0.85rem; }
+.vb-bar-btn { width: 44px; height: 44px; flex: 0 0 44px; border: 0; border-radius: 50%; background: transparent; color: #f4f4f5; font-size: 1.1rem; cursor: pointer; }
+.vb-bar-btn:disabled { opacity: 0.3; cursor: default; }
+#vb-bar-toggle { background: var(--primary-glow); color: #000; }
+.vb-bar-seek { display: flex; align-items: center; gap: 10px; color: #a1a1aa; font-size: 0.8rem; font-variant-numeric: tabular-nums; }
+.vb-bar-seek input { flex: 1 1 auto; min-width: 0; height: 28px; accent-color: var(--primary-glow); cursor: pointer; }
+body.vb-has-bar { padding-bottom: 160px; }
+body.vb-has-bar .sl-toast { bottom: 176px; }
+body.vb-has-bar #pwa-install-banner > div { bottom: 176px !important; } /* its place is set inline */
+html:has(body.vb-has-bar) { scroll-padding-bottom: 170px; }
+@media (max-width: 350px) {
+  .vb-bar-title span { font-size: 0.72rem; }
+  .vb-bar-in { padding: 8px 8px 6px; }
+}
+.vb-play:focus-visible, .vb-bar-btn:focus-visible, .vb-more summary:focus-visible, .vb-how summary:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+/* Long messages need the width: the toast hangs from the middle of the screen */
+.sl-toast { width: max-content; }
