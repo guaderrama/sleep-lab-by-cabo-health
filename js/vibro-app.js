@@ -573,7 +573,7 @@
   seek.addEventListener('input', function () { ui.drag = true; paintTime(); });
   // Dragging back to the starting point sends no 'change', so the end of the touch also counts
   ['blur', 'pointerup', 'pointercancel', 'touchend', 'touchcancel'].forEach(function (e) {
-    seek.addEventListener(e, function () { setTimeout(function () { ui.drag = false; paintTime(); }, 0); });
+    seek.addEventListener(e, function () { setTimeout(function () { ui.drag = false; paintTime(); }, 100); }); // 'change' may come after these
   });
   seek.addEventListener('change', function () { ui.drag = false; audio.currentTime = Number(seek.value); paintTime(); });
 

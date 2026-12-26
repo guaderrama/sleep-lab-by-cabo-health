@@ -294,6 +294,14 @@ test('the position keeps moving after a drag that ends where it began', async ()
   await playing(page, 'vts-sleep-2');
   await page.evaluate(() => { const s = document.getElementById('vb-seek'); s.dispatchEvent(new Event('input')); s.dispatchEvent(new Event('pointerup')); });
   await until(page, () => /0:0[2-9]/.test(document.getElementById('vb-now').textContent));
+  const box = await page.locator('#vb-seek').boundingBox();
+  await page.mouse.move(box.x + 8, box.y + box.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2, { steps: 5 });
+  await page.mouse.up();
+  await until(page, () => { const t = document.getElementById('vb-now').textContent; return t >= '0:13' && t <= '0:18'; });
+  await page.waitForTimeout(400);
+  assert.match(await page.textContent('#vb-now'), /0:1[3-9]/, 'a real drag still moves the song');
   await ctx.close();
 });
 
