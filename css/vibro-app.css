@@ -72,4 +72,12 @@
 .vb-bar-seek input { flex: 1 1 auto; min-width: 0; height: 28px; accent-color: var(--primary-glow); cursor: pointer; }
 body.vb-has-bar { padding-bottom: 160px; }
 body.vb-has-bar .sl-toast { bottom: 176px; }
+body.vb-has-bar #pwa-install-banner > div { bottom: 176px !important; } /* its place is set inline */
+html:has(body.vb-has-bar) { scroll-padding-bottom: 170px; }
+@media (max-width: 350px) {
+  .vb-bar-title span { font-size: 0.72rem; }
+  .vb-bar-in { padding: 8px 8px 6px; }
+}
 .vb-play:focus-visible, .vb-bar-btn:focus-visible, .vb-more summary:focus-visible, .vb-how summary:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+/* Long messages need the width: the toast hangs from the middle of the screen */
+.sl-toast { width: max-content; }

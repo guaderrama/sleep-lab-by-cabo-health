@@ -110,13 +110,13 @@
         what: 'Música de Hennie Bekker, creada con Lee Bartel, investigador de música de la Universidad de Toronto.',
         use: 'Para quedarte dormido o para una siesta.',
         feel: 'Es para oír. Lleva pulsos que necesitan audífonos.',
-        proof: 'Es la que tiene mejor estudio de esta lista: en siestas de 27 mujeres mejoró cómo sintieron que durmieron. El sueño profundo subió solo en una parte del grupo.'
+        proof: 'Es la que tiene mejor estudio para dormir de esta lista: en siestas, 27 mujeres sintieron que durmieron mejor que después de oír una voz leyendo. El sueño profundo subió solo en una parte del grupo.'
       },
       en: {
         what: 'Music by Hennie Bekker, created with Lee Bartel, a music researcher at the University of Toronto.',
         use: 'For falling asleep or for a nap.',
         feel: 'Made for listening. It carries pulses that need headphones.',
-        proof: 'The best-studied one on this list: in naps of 27 women it improved how well they felt they slept. Deep sleep increased only in part of the group.'
+        proof: 'It has the best sleep study on this list: in naps, 27 women felt they slept better than after hearing a voice reading. Deep sleep increased only in part of the group.'
       }
     },
     {
@@ -190,15 +190,15 @@
       link: { kind: 'spotify', url: SPOTIFY + '2UZZtkoLOg7IHxeTAdPFvd' }, match: /\bweightless\b(?!.*\b(part|pt) ?([2-9]|1\d)\b)/,
       es: {
         what: 'La canción para relajarse más famosa: unos 570 millones de reproducciones en Spotify. Hecha con una terapeuta de sonido.',
-        use: 'Para bajar el estrés en 8 minutos.',
+        use: 'Para un descanso de 8 minutos, de día o antes de acostarte.',
         feel: 'Es para oír; no se hizo para camas.',
-        proof: 'Con 157 personas que esperaban una anestesia, los nervios bajaron un poco con esta música y también con un sedante, sin una diferencia clara entre los dos.'
+        proof: 'Se comparó con un sedante en 157 personas que esperaban una anestesia: no hubo una diferencia clara en los nervios, pero el cambio con la música fue muy pequeño.'
       },
       en: {
         what: 'The most famous relaxation track: about 570 million plays on Spotify. Made with a sound therapist.',
-        use: 'To ease stress in 8 minutes.',
+        use: 'For an 8-minute break, during the day or before bed.',
         feel: 'Made for listening, not for beds.',
-        proof: 'With 157 people waiting for anaesthesia, nerves eased a little with this music and also with a sedative, with no clear difference between the two.'
+        proof: 'It was compared with a sedative in 157 people waiting for anaesthesia: there was no clear difference in nerves, but the change with the music was very small.'
       }
     },
     {
@@ -225,13 +225,13 @@
       es: {
         what: 'Vibración de 40 Hz que sube y baja, con un sonido más agudo que pulsa al mismo ritmo.',
         use: 'Para sentir la vibración de 40 Hz. No es música ni está hecha para dormir: mejor de día.',
-        feel: 'Es casi pura vibración. Empieza con la vibración baja y con 10 minutos.',
+        feel: 'Se siente en la cama y también se oye un sonido que pulsa. Empieza con la vibración baja y con 10 minutos.',
         proof: 'El fabricante dice que es la pista de un estudio. Aquí es solo para sentir la vibración: no trata ninguna enfermedad.'
       },
       en: {
         what: 'A 40 Hz vibration that rises and falls, with a higher sound pulsing at the same rate.',
         use: 'To feel the 40 Hz vibration. It is not music and it is not made for sleep: better by day.',
-        feel: 'It is almost pure vibration. Start with low vibration and 10 minutes.',
+        feel: 'You feel it on the bed and also hear a pulsing sound. Start with low vibration and 10 minutes.',
         proof: 'The maker says it is the track from a study. Here it is only for feeling the vibration: it does not treat any illness.'
       }
     },
@@ -338,14 +338,15 @@
 
   // What to do with the chosen files: which to save, which repeat and which are not audio.
   // `target` is the song whose own "load" button was used: it wins when the file name says nothing.
-  function planImport(files, haveIds, target) {
+  // `have` is what is already kept and works: { id: size in bytes }.
+  function planImport(files, have, target) {
     var one = files.length === 1, seen = {}, plan = { save: [], repeated: [], ignored: [], empty: [] };
-    (haveIds || []).forEach(function (id) { seen[id] = true; });
     Array.prototype.forEach.call(files, function (f) {
       if (!isAudio(f.name, f.type)) { plan.ignored.push(f); return; }
       if (!f.size) { plan.empty.push(f); return; } // cloud file the phone has not downloaded yet
       var track = matchTrack(f.name) || (one && byId(target) ? target : null), id = track || otherId(f.name, f.size);
-      if (seen[id]) { plan.repeated.push(f); return; }
+      // The same file again is skipped; a different one (say, the MP3 of a FLAC) takes its place
+      if (seen[id] || (have && have[id] === f.size)) { plan.repeated.push(f); return; }
       seen[id] = true;
       plan.save.push({ id: id, track: track, file: f, type: mimeFor(f.name, f.type) });
     });

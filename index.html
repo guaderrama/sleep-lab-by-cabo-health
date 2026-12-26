@@ -410,6 +410,10 @@
         .bottom-nav-btn.active i { text-shadow: 0 0 12px var(--primary-glow); }
         .bottom-nav-btn:hover { color: var(--primary-glow); }
 
+        @media (max-width: 350px) {
+            .bottom-nav-btn { font-size: 0.59rem; padding: 0.5rem 1px; min-width: 42px; }
+        }
+
         /* Adjust body for bottom nav */
         body { padding-bottom: 65px; }
 
@@ -438,7 +442,7 @@
                 </div>
                 
                 <!-- Desktop Menu - View Navigation -->
-                <div class="hidden lg:flex items-center space-x-1">
+                <div class="hidden xl:flex items-center space-x-1">
                     <button onclick="showView('home')" data-view="home" class="nav-view-btn px-3 py-2 rounded-lg text-sm font-bold transition active"><i class="fa-solid fa-house mr-1"></i><span data-i18n="nav.home">Home</span></button>
                     <button onclick="showView('sleep')" data-view="sleep" class="nav-view-btn px-3 py-2 rounded-lg text-sm font-bold transition"><i class="fa-solid fa-bed mr-1"></i><span data-i18n="nav.sleep">My Sleep</span></button>
                     <button onclick="showView('vibro')" data-view="vibro" class="nav-view-btn px-3 py-2 rounded-lg text-sm font-bold transition"><i class="fa-solid fa-wave-square mr-1"></i><span data-i18n="nav.vibro">Vibroacoustic</span></button>
@@ -4102,7 +4106,7 @@
             <i class="fa-solid fa-bed"></i>
             <span data-i18n="nav.sleep">My Sleep</span>
         </button>
-        <button onclick="showView('vibro')" data-view="vibro" class="bottom-nav-btn" aria-label="Vibroacoustic">
+        <button onclick="showView('vibro')" data-view="vibro" class="bottom-nav-btn">
             <i class="fa-solid fa-wave-square"></i>
             <span data-i18n="nav.vibro">Vibroacoustic</span>
         </button>

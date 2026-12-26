@@ -267,16 +267,23 @@ test('offline: after one visit the app, its libraries and My Sleep work without 
   page.on('pageerror', (e) => errors.push(e.message));
   await page.goto(server.url + '/', { waitUntil: 'load' });
   await page.evaluate(() => navigator.serviceWorker.ready);
-  await page.waitForFunction(async () => (await caches.keys()).includes('sleeplab-v4'));
-  await page.waitForFunction(async () => {
+  // waitForFunction does not wait for async functions, so the cache is polled with evaluate
+  const cached = () => page.evaluate(async () => {
+    if (!(await caches.keys()).includes('sleeplab-v4')) return false;
     const cache = await caches.open('sleeplab-v4');
-    return !!(await cache.match('/js/sleep-app.js')) && !!(await cache.match('/js/vibro-app.js')) && !!(await cache.match('/vendor/fontawesome/webfonts/fa-solid-900.woff2'));
+    return (await Promise.all(['/js/sleep-app.js', '/js/vibro-core.js', '/js/vibro-app.js', '/css/vibro-app.css', '/vendor/fontawesome/webfonts/fa-solid-900.woff2'].map((u) => cache.match(u)))).every(Boolean);
   });
+  let ready = false;
+  for (let i = 0; i < 50 && !ready; i++) { ready = await cached(); if (!ready) await page.waitForTimeout(100); }
+  assert.ok(ready, 'everything the app needs is in the v4 cache');
   await ctx.setOffline(true);
   await page.reload({ waitUntil: 'load' });
   assert.equal(await page.evaluate(() => typeof window.SleepCore === 'object' && typeof window.gsap === 'object'), true);
   await goSleep(page);
   assert.match(await page.textContent('#sl-root'), /My Sleep/);
+  await page.evaluate(() => window.showView('vibro'));
+  await page.waitForFunction(() => window.VibroApp.getState().ready);
+  assert.equal(await page.locator('.vb-song').count(), 17);
   assert.deepEqual(errors, []);
   await ctx.close();
 });

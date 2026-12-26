@@ -16,12 +16,13 @@
   var PREFS_KEY = 'sleepLabVibro';
   var DB_NAME = 'sleepLabVibro';
   var FADE_SECONDS = 30;
+  var NEW_SESSION_MS = 10 * 60000; // after a pause this long, the timer starts over
 
   var songs = {};              // id -> { id, track, name, size, type, added, blob, session }
   var loaded = null;           // promise of the first read of the device storage
   var prefs = loadPrefs();
-  var ui = { open: {}, busy: null, note: '', target: null, toastTimer: null, drag: false };
-  var player = { id: null, url: null, left: null, last: 0, owner: false };
+  var ui = { open: {}, busy: null, note: '', target: null, focus: null, toastTimer: null, drag: false };
+  var player = { id: null, url: null, left: null, last: 0, pausedAt: 0, dir: 0, retried: false, owner: false };
 
   // =====================================================================
   // Text
@@ -31,43 +32,43 @@
       'title': 'Vibroacústica',
       'subtitle': 'Música para dormir, relajarte y sentir tu cama vibroacústica.',
       'mark': 'Se siente en la cama',
-      'legend': 'Este símbolo marca las hechas para sentirse en la cama: vienen de una marca de camas o equipo vibroacústico y su nota no es demasiado aguda para moverla.',
+      'legend': 'Este símbolo marca las hechas para sentirse en la cama: vienen de una marca de camas o equipo vibroacústico. Cuando la marca publica su nota, no es demasiado aguda para mover la cama.',
       'legend.more': 'Nos guiamos por lo que publica cada autor; no medimos los archivos. El orden no es por cuál funciona mejor: primero van las que se sienten.',
       'mine': 'Tus canciones',
       'mine.why': 'Estas grabaciones son de sus autores, por eso la app no las trae incluidas. Si ya las tienes, cárgalas una vez: se guardan solo en este teléfono y nadie más las ve.',
-      'mine.count': '{n} de {total} canciones cargadas', 'mine.others': 'y {n} más tuyas', 'mine.size': '{s} en este teléfono',
+      'mine.count': '{n} de {total} canciones cargadas', 'mine.others': 'y {n} más tuyas', 'mine.others.1': 'y 1 más tuya', 'mine.size': '{s} en este teléfono',
       'load': 'Cargar mis canciones', 'load.more': 'Cargar más', 'load.one': 'Cargar {t}',
       'busy': 'Guardando {i} de {n}… No cierres la app.', 'reading': 'Buscando tus canciones…',
       'how': 'Cómo cargarlas desde Dropbox',
       'how.1': 'Ten la app de Dropbox en tu teléfono, con tu cuenta abierta.',
-      'how.2': 'Toca «Cargar mis canciones» y busca Dropbox. En iPhone está en «Explorar»; en Android, en el menú de tres rayas.',
+      'how.2': 'Toca «{b}». Si sale un menú con fotos y video, elige la opción de archivos. Luego busca Dropbox: en iPhone está en «Explorar»; en Android, en el menú de tres rayas.',
       'how.3': 'Entra a tu carpeta, marca las canciones y toca «Abrir». Usa wifi: son archivos grandes.',
       'how.ios': 'En iPhone: si no sale Dropbox, abre la app Archivos, toca «Explorar», los tres puntos, «Editar» y actívalo. Agrega primero esta app a tu pantalla de inicio y carga ahí las canciones: Safari puede borrarlas si pasas 7 días sin abrir la página.',
-      'how.one': 'Si no te deja marcar varias, cárgalas una por una con el botón + de cada canción.',
+      'how.one': 'Si no te deja marcar varias, cárgalas una por una con el botón + de cada canción. Si te pide permiso para la cámara o el micrófono, puedes decir que no: aquí no se usan.',
       'done': 'Listo: {n} cargadas.', 'done.1': 'Listo: 1 cargada.', 'done.0': 'No se cargó ninguna nueva.',
       'done.repeated': '{n} ya estaban.', 'done.repeated.1': '1 ya estaba.',
       'done.ignored': '{n} archivos no son de audio.', 'done.ignored.1': '1 archivo no es de audio.',
-      'done.empty': '{n} llegaron vacías: ábrelas primero en Dropbox para que se descarguen y vuelve a intentar.', 'done.empty.1': '1 llegó vacía: ábrela primero en Dropbox para que se descargue y vuelve a intentar.',
+      'done.empty': '{n} no se pudieron leer: ábrelas primero en Dropbox para que se descarguen y vuelve a intentar.', 'done.empty.1': '1 no se pudo leer: ábrela primero en Dropbox para que se descargue y vuelve a intentar.',
       'done.session': '{n} no se pudieron guardar (falta espacio o es modo privado): suenan ahora, pero se pierden al cerrar.', 'done.session.1': '1 no se pudo guardar (falta espacio o es modo privado): suena ahora, pero se pierde al cerrar.',
       'after': 'Al terminar la canción', 'after.stop': 'Parar', 'after.next': 'Seguir con otra', 'after.repeat': 'Repetir',
       'timer': 'Apagar la música en', 'timer.0': 'Sin límite', 'timer.n': '{n} min',
       'timer.help': 'Si tu cama vibra con la música, al parar la música para también la vibración.',
       'g.sleep': 'Para dormir', 'g.sleep.d': 'Primero las que se sienten en la cama.',
       'g.relax': 'Para relajarte', 'g.relax.d': 'Para bajar el estrés, de día o antes de acostarte.',
-      'g.pure': 'Solo vibración', 'g.pure.d': 'No son música: son para sentir la cama.',
+      'g.pure': 'Vibración sin música', 'g.pure.d': 'No son música: son para sentir la cama.',
       'g.meditate': 'Para meditar y de ambiente', 'g.meditate.d': 'Para oír; no son de las que mueven la cama.',
       'g.other': 'Otras tuyas', 'g.other.d': 'Canciones que cargaste y no están en nuestra lista.',
       'headphones': 'con audífonos', 'silent': 'No se oye: es solo vibración.',
       'session': 'solo por ahora', 'spotify': 'Oír en Spotify', 'store': 'Ver en Sound Oasis',
       'more': 'Saber más', 'k.what': 'Qué es', 'k.use': 'Para qué', 'k.feel': 'Cómo se siente', 'k.proof': 'Qué se sabe', 'study': 'Ver el estudio ({who}, {year})',
       'file': 'Tu archivo: {name} ({size})', 'remove': 'Quitar de este teléfono', 'remove.all': 'Quitar todas de este teléfono',
-      'remove.ask': '¿Quitar «{t}» de este teléfono? Tu archivo original no se borra.', 'remove.all.ask': '¿Quitar todas tus canciones de este teléfono? Tus archivos originales no se borran.', 'removed': 'Listo, se quitó.',
+      'remove.ask': '¿Quitar «{t}» de este teléfono? Tu archivo original no se borra.', 'remove.all.ask': '¿Quitar todas tus canciones de este teléfono? Tus archivos originales no se borran.', 'removed': 'Listo, se quitó.', 'remove.fail': 'No se pudo quitar. Cierra la app, ábrela otra vez e inténtalo de nuevo.',
       'play': 'Tocar {t}', 'pause': 'Pausar {t}', 'prev': 'Anterior', 'next': 'Siguiente', 'close': 'Parar y cerrar', 'seek': 'Punto de la canción', 'of': '{a} de {b}', 'left': 'Se apaga en {t}', 'playing': 'Sonando',
-      'err.play': 'Este teléfono no pudo tocar el archivo. Prueba con la versión MP3.', 'timer.end': 'Se cumplió el tiempo: música apagada.',
-      'care': 'Cuida la vibración',
+      'err.play': 'Este teléfono no pudo tocar «{t}». Cárgala otra vez, o carga la versión MP3.', 'err.read': 'No pudimos leer tus canciones. Cierra la app y ábrela otra vez.', 'timer.end': 'Se cumplió el tiempo: música apagada.',
+      'care': 'Ten cuidado con la vibración',
       'care.1': 'Empieza con la vibración baja y unos 10 minutos. Sube poco a poco, solo si te sientes bien.',
       'care.2': 'Para dormir, usa «Apagar la música en», así la cama no vibra toda la noche.',
-      'care.3': 'No uses la vibración con marcapasos u otro implante, embarazo, epilepsia, trombosis, o una operación o lesión reciente.',
+      'care.3': 'No uses la vibración si tienes marcapasos u otro implante, epilepsia o trombosis, durante el embarazo, o si te operaron o te lastimaste hace poco.',
       'foot': 'Datos de cada canción revisados en diciembre de 2026. La app no vende música ni gana nada con los enlaces.',
       'home.text': '{n} canciones para dormir, relajarte y sentir tu cama, con una nota para conocer cada una.', 'home.btn': 'Abrir Vibroacústica'
     },
@@ -75,43 +76,43 @@
       'title': 'Vibroacoustic',
       'subtitle': 'Music to sleep, relax and feel your vibroacoustic bed.',
       'mark': 'You feel it on the bed',
-      'legend': 'This symbol marks tracks made to be felt on the bed: they come from a brand of vibroacoustic beds or equipment and their note is not too high to move it.',
+      'legend': 'This symbol marks tracks made to be felt on the bed: they come from a brand of vibroacoustic beds or equipment. When the brand publishes the note, it is not too high to move the bed.',
       'legend.more': 'We go by what each author publishes; we did not measure the files. The order is not about which works best: the ones you feel come first.',
       'mine': 'Your songs',
       'mine.why': 'These recordings belong to their authors, so the app does not include them. If you already have them, load them once: they are kept only on this phone and nobody else sees them.',
-      'mine.count': '{n} of {total} songs loaded', 'mine.others': 'plus {n} of your own', 'mine.size': '{s} on this phone',
+      'mine.count': '{n} of {total} songs loaded', 'mine.others': 'plus {n} of your own', 'mine.others.1': 'plus 1 of your own', 'mine.size': '{s} on this phone',
       'load': 'Load my songs', 'load.more': 'Load more', 'load.one': 'Load {t}',
       'busy': 'Saving {i} of {n}… Do not close the app.', 'reading': 'Looking for your songs…',
       'how': 'How to load them from Dropbox',
       'how.1': 'Have the Dropbox app on your phone, signed in to your account.',
-      'how.2': 'Tap "Load my songs" and look for Dropbox. On iPhone it is under "Browse"; on Android, in the three-line menu.',
+      'how.2': 'Tap "{b}". If a menu with photos and video appears, choose the files option. Then look for Dropbox: on iPhone it is under "Browse"; on Android, in the three-line menu.',
       'how.3': 'Open your folder, select the songs and tap "Open". Use Wi-Fi: the files are large.',
       'how.ios': 'On iPhone: if Dropbox is not there, open the Files app, tap "Browse", the three dots, "Edit" and turn it on. Add this app to your home screen first and load the songs there: Safari may delete them if you go 7 days without opening the page.',
-      'how.one': 'If it does not let you select several, load them one by one with the + button on each song.',
+      'how.one': 'If it does not let you select several, load them one by one with the + button on each song. If it asks for the camera or the microphone, you can say no: they are not used here.',
       'done': 'Done: {n} loaded.', 'done.1': 'Done: 1 loaded.', 'done.0': 'No new songs were loaded.',
       'done.repeated': '{n} were already here.', 'done.repeated.1': '1 was already here.',
       'done.ignored': '{n} files are not audio.', 'done.ignored.1': '1 file is not audio.',
-      'done.empty': '{n} arrived empty: open them in Dropbox first so they download, then try again.', 'done.empty.1': '1 arrived empty: open it in Dropbox first so it downloads, then try again.',
+      'done.empty': '{n} could not be read: open them in Dropbox first so they download, then try again.', 'done.empty.1': '1 could not be read: open it in Dropbox first so it downloads, then try again.',
       'done.session': '{n} could not be saved (not enough space, or private mode): they play now but are lost when you close.', 'done.session.1': '1 could not be saved (not enough space, or private mode): it plays now but is lost when you close.',
       'after': 'When the song ends', 'after.stop': 'Stop', 'after.next': 'Play another', 'after.repeat': 'Repeat',
       'timer': 'Turn the music off in', 'timer.0': 'No limit', 'timer.n': '{n} min',
       'timer.help': 'If your bed vibrates with the music, it stops when the music stops.',
       'g.sleep': 'For sleep', 'g.sleep.d': 'The ones you feel on the bed come first.',
       'g.relax': 'To relax', 'g.relax.d': 'To ease stress, during the day or before bed.',
-      'g.pure': 'Vibration only', 'g.pure.d': 'Not music: they are for feeling the bed.',
+      'g.pure': 'Vibration without music', 'g.pure.d': 'Not music: they are for feeling the bed.',
       'g.meditate': 'To meditate and as background', 'g.meditate.d': 'For listening; these are not the ones that move the bed.',
       'g.other': 'Others of yours', 'g.other.d': 'Songs you loaded that are not on our list.',
       'headphones': 'with headphones', 'silent': 'You hear nothing: it is only vibration.',
       'session': 'only for now', 'spotify': 'Listen on Spotify', 'store': 'See it at Sound Oasis',
       'more': 'Learn more', 'k.what': 'What it is', 'k.use': 'What for', 'k.feel': 'How it feels', 'k.proof': 'What is known', 'study': 'See the study ({who}, {year})',
       'file': 'Your file: {name} ({size})', 'remove': 'Remove from this phone', 'remove.all': 'Remove all from this phone',
-      'remove.ask': 'Remove "{t}" from this phone? Your original file is not deleted.', 'remove.all.ask': 'Remove all your songs from this phone? Your original files are not deleted.', 'removed': 'Done, removed.',
+      'remove.ask': 'Remove "{t}" from this phone? Your original file is not deleted.', 'remove.all.ask': 'Remove all your songs from this phone? Your original files are not deleted.', 'removed': 'Done, removed.', 'remove.fail': 'It could not be removed. Close the app, open it again and try once more.',
       'play': 'Play {t}', 'pause': 'Pause {t}', 'prev': 'Previous', 'next': 'Next', 'close': 'Stop and close', 'seek': 'Position in the song', 'of': '{a} of {b}', 'left': 'Turns off in {t}', 'playing': 'Playing',
-      'err.play': 'This phone could not play the file. Try the MP3 version.', 'timer.end': 'Time is up: music off.',
+      'err.play': 'This phone could not play "{t}". Load it again, or load the MP3 version.', 'err.read': 'We could not read your songs. Close the app and open it again.', 'timer.end': 'Time is up: music off.',
       'care': 'Be careful with vibration',
       'care.1': 'Start with low vibration and about 10 minutes. Go up little by little, only if you feel well.',
       'care.2': 'To sleep, use "Turn the music off in", so the bed does not vibrate all night.',
-      'care.3': 'Do not use the vibration with a pacemaker or other implant, pregnancy, epilepsy, thrombosis, or a recent operation or injury.',
+      'care.3': 'Do not use the vibration if you have a pacemaker or other implant, are pregnant, have epilepsy or thrombosis, or had a recent operation or injury.',
       'foot': 'Song details checked in December 2026. The app does not sell music and earns nothing from the links.',
       'home.text': '{n} songs to sleep, relax and feel your bed, with a note about each one.', 'home.btn': 'Open Vibroacoustic'
     }
@@ -167,7 +168,15 @@
   }
   // Runs `work(songsStore, audioStore)` in one transaction; resolves with the value it returned
   // (or the result of the request it returned) once the data is really on disk.
+  // Phones can drop the connection while the app is in the background, so it is retried once.
   function transaction(mode, work) {
+    return attempt(mode, work).catch(function (e) {
+      if (e && e.name === 'QuotaExceededError') throw e;
+      dbPromise = null;
+      return attempt(mode, work);
+    });
+  }
+  function attempt(mode, work) {
     return openDb().then(function (db) {
       return new Promise(function (resolve, reject) {
         var tx = db.transaction(['songs', 'audio'], mode);
@@ -190,7 +199,11 @@
     });
   }
   function ensureLoaded() {
-    if (!loaded) loaded = readSongs().catch(function () { /* no storage: songs last for this visit */ }).then(function () { ui.ready = true; render(); });
+    if (!loaded) {
+      loaded = (window.indexedDB ? readSongs() : Promise.resolve())
+        .catch(function () { loaded = null; ui.note = T('err.read'); }) // tried again on the next visit to the view
+        .then(function () { ui.ready = true; render(); });
+    }
     return loaded;
   }
   function saveSong(rec, blob) {
@@ -198,21 +211,28 @@
       .then(function () { return transaction('readonly', function (s, a) { return a.get(rec.id); }); })
       .then(function (kept) {
         if (!kept || kept.size !== rec.size) throw new Error('not kept');
-        return kept;
+        return readable(kept).then(function (ok) { if (!ok) throw new Error('not kept'); return kept; });
       });
+  }
+  // A file in the cloud can show its size and still not be readable (no connection, cut download)
+  function readable(blob) {
+    return Promise.all([blob.slice(0, 1).arrayBuffer(), blob.slice(blob.size - 1).arrayBuffer()])
+      .then(function (ends) { return ends[0].byteLength === 1 && ends[1].byteLength === 1; }, function () { return false; });
   }
 
   // =====================================================================
   // Loading the person's own files
   // =====================================================================
   function isApplePhone() { return /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1); }
-  // On iPhone the audio filter leads straight to Files. On Android it can hide Dropbox or grey
-  // out FLAC files, so nothing is filtered there and the app sorts out what is audio.
-  if (isApplePhone()) picker.setAttribute('accept', 'audio/*,.mp3,.flac,.m4a,.aac,.wav,.ogg');
+  // On iPhone, "audio/*" would add a menu with photos and video before Files. On
+  // Android an audio filter can hide Dropbox or grey out FLAC files, so there the app sorts out
+  // what is audio.
+  if (isApplePhone()) picker.setAttribute('accept', '.mp3,.flac,.m4a,.aac,.wav,.ogg');
 
   function pick(target) {
     if (ui.busy) return;
     ui.target = target || null;
+    ui.focus = target ? 'vb-play-' + target : 'vb-load';
     picker.multiple = !target;
     picker.value = '';
     picker.click();
@@ -224,9 +244,13 @@
 
   function importFiles(files, target) {
     if (ui.busy) return Promise.resolve();
-    ui.busy = { i: 0, n: 0 }; ui.note = ''; render();
+    ui.busy = { i: 0, n: 0 }; ui.note = ''; render(); paintStatus();
     return ensureLoaded().then(function () {
-      var plan = V.planImport(files, Object.keys(songs), target), session = 0;
+      var have = {}, session = 0, saved = 0;
+      // Songs that failed to play or could not be kept may be loaded again
+      Object.keys(songs).forEach(function (id) { if (!songs[id].failed && !songs[id].session) have[id] = songs[id].size; });
+      var plan = V.planImport(files, have, target);
+      ui.note = '';
       ui.busy.n = plan.save.length;
       try { if (plan.save.length && navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(function () {}); } catch (e) { /* optional */ }
       return plan.save.reduce(function (before, item) {
@@ -234,28 +258,46 @@
           ui.busy.i++; paintStatus();
           var rec = { id: item.id, track: item.track, name: item.file.name, size: item.file.size, type: item.type, added: new Date().toISOString() };
           var blob = item.file.slice(0, item.file.size, item.type);
-          return saveSong(rec, blob).then(function (kept) { rec.blob = kept; }, function () { rec.blob = blob; rec.session = true; session++; })
-            .then(function () { songs[rec.id] = rec; });
+          return readable(blob).then(function (ok) {
+            if (!ok) { plan.empty.push(item.file); return; }
+            return saveSong(rec, blob).then(function (kept) { rec.blob = kept; return true; }, function () {
+              return readable(blob).then(function (still) {
+                if (!still) { plan.empty.push(item.file); return false; }
+                rec.blob = blob; rec.session = true; session++;
+                return true;
+              });
+            }).then(function (usable) {
+              if (!usable) return;
+              if (player.id === rec.id) closePlayer(); // its old file is gone
+              songs[rec.id] = rec; saved++;
+            });
+          });
         });
       }, Promise.resolve()).then(function () {
-        var n = plan.save.length, text = [n > 1 ? T('done', { n: n }) : T('done.' + n)];
+        var text = [Tn('done', saved)];
         if (plan.repeated.length) text.push(Tn('done.repeated', plan.repeated.length));
         if (plan.empty.length) text.push(Tn('done.empty', plan.empty.length));
         if (plan.ignored.length) text.push(Tn('done.ignored', plan.ignored.length));
         if (session) text.push(Tn('done.session', session));
         ui.note = text.join(' ');
-        toast(text[0]);
       });
     }).then(finish, finish);
-    function finish() { ui.busy = null; render(); }
+    function finish() {
+      ui.busy = null; render(); toast(ui.note);
+      focusOn(ui.focus);
+    }
   }
 
   function removeSongs(ids, question) {
     if (!window.confirm(question)) return;
     if (ids.indexOf(player.id) !== -1) closePlayer();
-    transaction('readwrite', function (s, a) { ids.forEach(function (id) { s.delete(id); a.delete(id); }); })
-      .catch(function () { /* they were only in memory */ })
-      .then(function () { ids.forEach(function (id) { delete songs[id]; }); ui.note = ''; render(); toast(T('removed')); });
+    var stored = ids.filter(function (id) { return !songs[id].session; });
+    (stored.length ? transaction('readwrite', function (s, a) { stored.forEach(function (id) { s.delete(id); a.delete(id); }); }) : Promise.resolve())
+      .then(function () {
+        ids.forEach(function (id) { delete songs[id]; });
+        ui.note = ''; render(); toast(T('removed'));
+        focusOn(ids.length === 1 && document.getElementById('vb-play-' + ids[0]) ? 'vb-play-' + ids[0] : 'vb-load');
+      }, function () { toast(T('remove.fail')); });
   }
 
   // =====================================================================
@@ -280,6 +322,7 @@
   function isPlaying() { return player.id !== null && !audio.paused && !audio.ended; }
 
   function toggle(id) {
+    player.retried = false; player.dir = 0;
     if (player.id === id) { if (isPlaying()) pause(); else resume(); return; }
     var wasPlaying = isPlaying();
     open(id);
@@ -289,7 +332,7 @@
   // Everything up to audio.play() runs inside the tap: phones refuse to start sound later
   function open(id) {
     var old = player.url;
-    player.id = id;
+    player.id = id; ui.drag = false;
     player.url = URL.createObjectURL(songs[id].blob);
     audio.src = player.url;
     if (old) URL.revokeObjectURL(old);
@@ -298,11 +341,13 @@
     if (typeof window.stopGuidedSession === 'function') window.stopGuidedSession(); // one sound at a time
     try { if ('audioSession' in navigator) navigator.audioSession.type = 'playback'; } catch (e) { /* older phones */ }
     audio.loop = prefs.after === 'repeat';
-    audio.volume = 1;
+    if (player.pausedAt && Date.now() - player.pausedAt > NEW_SESSION_MS) player.left = null;
+    player.pausedAt = 0;
     if (player.left === null && prefs.timer) player.left = prefs.timer * 60;
     player.last = Date.now();
+    fade();
     var started = audio.play();
-    if (started) started.catch(function (e) { if (e && e.name === 'NotSupportedError') failed(); else paint(); });
+    if (started) started.catch(function () { paint(); }); // a file that cannot play reports it in the 'error' event
     takeMediaSession();
     paint();
   }
@@ -310,13 +355,35 @@
   function step(dir) {
     var id = V.neighbour(queue(), player.id, dir);
     if (!id) return false;
+    player.dir = dir; player.retried = false;
     open(id); resume();
     return true;
   }
-  function failed() { if (player.id === null) return; closePlayer(); toast(T('err.play')); }
+  function fade() { audio.volume = canFade && player.left !== null ? Math.max(0, Math.min(1, player.left / FADE_SECONDS)) : 1; }
+  function failed() {
+    var id = player.id, song = songs[id], at = audio.currentTime || 0;
+    if (id === null) return;
+    if (song.session || player.retried) { giveUp(id); return; }
+    // After hours in the background a phone can lose its handle to a file that is still well
+    // stored: read it again once before saying that it does not play.
+    player.retried = true;
+    transaction('readonly', function (s, a) { return a.get(id); }).then(function (blob) {
+      if (player.id !== id) return;
+      if (!blob) { giveUp(id); return; }
+      song.blob = blob;
+      open(id);
+      if (at) audio.currentTime = at;
+      resume();
+    }, function () { if (player.id === id) giveUp(id); });
+  }
+  function giveUp(id) {
+    songs[id].failed = true;
+    if (!player.dir || !step(player.dir)) closePlayer(); // in a queue, one bad file does not end the night
+    toast(T('err.play', { t: songTitle(id) }));
+  }
   function closePlayer() {
     releaseMediaSession();
-    player.id = null; player.left = null;
+    player.id = null; player.left = null; player.pausedAt = 0; ui.drag = false;
     audio.pause();
     audio.removeAttribute('src'); audio.load();
     if (player.url) { URL.revokeObjectURL(player.url); player.url = null; }
@@ -331,15 +398,15 @@
     if (isPlaying() && player.left !== null) {
       player.left -= spent;
       if (player.left <= 0) { player.left = null; audio.pause(); audio.volume = 1; toast(T('timer.end')); }
-      else if (canFade) audio.volume = Math.min(1, player.left / FADE_SECONDS);
+      else fade();
     }
     paintTime();
   }
   audio.addEventListener('timeupdate', tick);
   audio.addEventListener('durationchange', paintTime);
   setInterval(function () { if (isPlaying()) tick(); }, 1000);
-  audio.addEventListener('playing', function () { player.last = Date.now(); paint(); });
-  audio.addEventListener('pause', function () { if (!audio.ended) paint(); });
+  audio.addEventListener('playing', function () { player.last = Date.now(); player.pausedAt = 0; paint(); });
+  audio.addEventListener('pause', function () { if (audio.ended || !audio.paused) return; player.pausedAt = Date.now(); paint(); });
   audio.addEventListener('ended', function () {
     if (prefs.after === 'next' && step(1)) return;
     audio.currentTime = 0; player.left = null; paint();
@@ -350,7 +417,7 @@
 
   // Lock-screen controls
   var ACTIONS = {
-    play: function () { resume(); }, pause: pause, stop: function () { closePlayer(); },
+    play: function () { if (player.id !== null && !isPlaying()) toggle(player.id); }, pause: pause, stop: function () { closePlayer(); },
     previoustrack: function () { step(-1); }, nexttrack: function () { step(1); },
     seekto: function (d) { if (d && isFinite(d.seekTime)) audio.currentTime = d.seekTime; }
   };
@@ -363,18 +430,16 @@
         artwork: [{ src: '/icons/IMG_7864.png', sizes: '192x192', type: 'image/png' }, { src: '/icons/IMG_7865.png', sizes: '512x512', type: 'image/png' }]
       });
     } catch (e) { /* no artwork */ }
-    var q = queue();
-    Object.keys(ACTIONS).forEach(function (a) {
-      var off = (a === 'previoustrack' && !V.neighbour(q, player.id, -1)) || (a === 'nexttrack' && !V.neighbour(q, player.id, 1));
-      try { navigator.mediaSession.setActionHandler(a, off ? null : ACTIONS[a]); } catch (e) { /* unknown action */ }
-    });
+    Object.keys(ACTIONS).forEach(function (a) { setAction(a, true); });
   }
+  function setAction(a, on) { try { navigator.mediaSession.setActionHandler(a, on ? ACTIONS[a] : null); } catch (e) { /* unknown action */ } }
   function releaseMediaSession() {
     if (!player.owner) return;
     player.owner = false;
     navigator.mediaSession.metadata = null;
     navigator.mediaSession.playbackState = 'none';
-    Object.keys(ACTIONS).forEach(function (a) { try { navigator.mediaSession.setActionHandler(a, null); } catch (e) { /* unknown action */ } });
+    try { navigator.mediaSession.setPositionState(); } catch (e) { /* older phones */ }
+    Object.keys(ACTIONS).forEach(function (a) { setAction(a, false); });
   }
 
   // =====================================================================
@@ -392,23 +457,28 @@
     var size = ids.reduce(function (sum, id) { return sum + (songs[id].session ? 0 : songs[id].size); }, 0);
     var out = '<section class="sl-card' + (ids.length ? '' : ' sl-card-hero') + '"><h2 class="sl-h2">' + icon('folder-open') + ' ' + esc(T('mine')) + '</h2>';
     out += ids.length
-      ? '<p class="sl-lead">' + esc(T('mine.count', { n: n, total: V.TRACKS.length })) + (others ? ' ' + esc(T('mine.others', { n: others })) : '') + '</p>' + (size ? '<p class="sl-muted sl-small">' + esc(T('mine.size', { s: V.fmtSize(size) })) + '</p>' : '')
+      ? '<p class="sl-lead">' + esc(T('mine.count', { n: n, total: V.TRACKS.length })) + (others ? ' ' + esc(Tn('mine.others', others)) : '') + '</p>' + (size ? '<p class="sl-muted sl-small">' + esc(T('mine.size', { s: V.fmtSize(size) })) + '</p>' : '')
       : '<p class="sl-muted">' + esc(T('mine.why')) + '</p>';
     out += '<div class="sl-row"><button type="button" class="sl-btn ' + (ids.length ? 'sl-btn-ghost' : 'sl-btn-primary sl-btn-block') + '" id="vb-load" data-vb="load"' + (ui.busy ? ' disabled' : '') + '>' + icon('plus') + ' ' + esc(T(ids.length ? 'load.more' : 'load')) + '</button></div>';
-    out += '<p class="vb-status" id="vb-status" role="status">' + esc(statusText()) + '</p>';
+    out += '<p class="vb-status" id="vb-status">' + esc(statusText()) + '</p>';
     if (ids.length) {
       out += '<p class="sl-label" id="vb-after-l">' + esc(T('after')) + '</p><div role="group" aria-labelledby="vb-after-l">' + chips('after', prefs.after, [['stop', T('after.stop')], ['next', T('after.next')], ['repeat', T('after.repeat')]]) + '</div>' +
         '<p class="sl-label" id="vb-timer-l">' + esc(T('timer')) + '</p><div role="group" aria-labelledby="vb-timer-l">' + chips('timer', prefs.timer, [0, 15, 30, 60].map(function (m) { return [m, m ? T('timer.n', { n: m }) : T('timer.0')]; })) + '</div>' +
         '<p class="sl-muted sl-small">' + esc(T('timer.help')) + '</p>';
     }
     out += '<details class="sl-details vb-how" data-key="how"' + (ui.open.how ? ' open' : '') + '><summary class="sl-label" id="vb-how">' + esc(T('how')) + '</summary><ol class="sl-list">' +
-      [1, 2, 3].map(function (i) { return '<li>' + esc(T('how.' + i)) + '</li>'; }).join('') + '</ol><p class="sl-muted sl-small">' + esc(T('how.one')) + '</p><p class="sl-muted sl-small">' + esc(T('how.ios')) + '</p>' +
+      [1, 2, 3].map(function (i) { return '<li>' + esc(T('how.' + i, { b: T(ids.length ? 'load.more' : 'load') })) + '</li>'; }).join('') + '</ol><p class="sl-muted sl-small">' + esc(T('how.one')) + '</p><p class="sl-muted sl-small">' + esc(T('how.ios')) + '</p>' +
       '</details>';
     if (ids.length) out += '<button type="button" class="sl-btn sl-btn-small sl-btn-quiet" id="vb-remove-all" data-vb="remove-all">' + icon('trash') + ' ' + esc(T('remove.all')) + '</button>';
     return out + '</section>';
   }
   function statusText() { return ui.busy ? (ui.busy.i ? T('busy', { i: ui.busy.i, n: ui.busy.n }) : T('reading')) : ui.note; }
-  function paintStatus() { var el = document.getElementById('vb-status'); if (el) el.textContent = statusText(); }
+  // The card can be far up the page from the song being loaded, so the message is also shown in the toast
+  function paintStatus() { var el = document.getElementById('vb-status'); if (el) el.textContent = statusText(); toast(statusText(), true); }
+  function focusOn(id) {
+    var el = document.activeElement && document.activeElement !== document.body ? null : document.getElementById(id);
+    if (el && el.offsetParent) el.focus({ preventScroll: true });
+  }
 
   function renderSong(id) {
     var t = V.byId(id), song = songs[id], title = songTitle(id), on = player.id === id, text = t && t[lang()], src = t && V.sourceFor(id);
@@ -432,8 +502,10 @@
     return '<section class="sl-card"><h2 class="sl-h2">' + icon({ sleep: 'moon', relax: 'spa', pure: 'bed', meditate: 'om', other: 'music' }[g]) + ' ' + esc(T('g.' + g)) + '</h2><p class="sl-muted sl-small">' + esc(T('g.' + g + '.d')) + '</p><ul class="vb-list">' + ids.map(renderSong).join('') + '</ul></section>';
   }
 
+  function topOf(id) { var el = id && document.getElementById(id); return el && el.offsetParent ? el.getBoundingClientRect().top : null; }
   function render() {
     var active = document.activeElement, focusId = active && root.contains(active) ? active.id : null, others = otherIds();
+    var row = focusId || (ui.target && 'vb-play-' + ui.target), before = topOf(row);
     root.innerHTML = '<header class="sl-head"><h1 class="sl-h1">' + icon('wave-square') + ' ' + esc(T('title')) + '</h1><p class="sl-muted">' + esc(T('subtitle')) + '</p></header>' +
       '<div class="vb-legend"><p>' + mark() + ' ' + esc(T('legend')) + '</p><p class="sl-muted sl-small">' + esc(T('legend.more')) + '</p></div>' +
       renderMine() +
@@ -442,6 +514,10 @@
       '<section class="sl-card"><h2 class="sl-h2">' + icon('triangle-exclamation') + ' ' + esc(T('care')) + '</h2><ul class="sl-ev-list">' + [1, 2, 3].map(function (i) { return '<li>' + esc(T('care.' + i)) + '</li>'; }).join('') + '</ul></section>' +
       '<p class="sl-disclaimer">' + esc(T('foot')) + '</p>';
     if (focusId) { var el = document.getElementById(focusId); if (el) el.focus({ preventScroll: true }); }
+    // Cards above can change height: keep the row in use under the finger
+    var after = topOf(row);
+    if (before !== null && after !== null && after !== before) window.scrollBy({ top: after - before, behavior: 'instant' });
+    if (homeCta) homeCta.setAttribute('aria-label', T('title'));
     if (homeCta) homeCta.innerHTML = '<div class="sl-home"><div class="vb-home"><h2 class="sl-h2">' + icon('wave-square') + ' ' + esc(T('title')) + '</h2><p>' + esc(T('home.text', { n: V.TRACKS.length })) + '</p><button type="button" class="sl-btn sl-btn-ghost" data-vb="view">' + esc(T('home.btn')) + '</button></div></div>';
     paint();
   }
@@ -469,12 +545,13 @@
     document.body.classList.toggle('vb-has-bar', player.id !== null);
     if (player.owner) navigator.mediaSession.playbackState = on ? 'playing' : 'paused';
     if (player.id === null) return;
-    var title = songTitle(player.id), q = queue();
+    var title = songTitle(player.id), q = queue(), prev = V.neighbour(q, player.id, -1), next = V.neighbour(q, player.id, 1);
+    if (player.owner) { setAction('previoustrack', !!prev); setAction('nexttrack', !!next); }
     bar.setAttribute('aria-label', T('title'));
     document.getElementById('vb-bar-name').textContent = title;
     setLabel('vb-bar-toggle', T(on ? 'pause' : 'play', { t: title })).innerHTML = icon(on ? 'pause' : 'play');
-    setLabel('vb-bar-prev', T('prev')).disabled = !V.neighbour(q, player.id, -1);
-    setLabel('vb-bar-next', T('next')).disabled = !V.neighbour(q, player.id, 1);
+    setLabel('vb-bar-prev', T('prev')).disabled = !prev;
+    setLabel('vb-bar-next', T('next')).disabled = !next;
     setLabel('vb-bar-close', T('close'));
     seek.setAttribute('aria-label', T('seek'));
     paintTime();
@@ -494,10 +571,14 @@
     }
   }
   seek.addEventListener('input', function () { ui.drag = true; paintTime(); });
-  seek.addEventListener('blur', function () { ui.drag = false; });
+  // Dragging back to the starting point sends no 'change', so the end of the touch also counts
+  ['blur', 'pointerup', 'pointercancel', 'touchend', 'touchcancel'].forEach(function (e) {
+    seek.addEventListener(e, function () { setTimeout(function () { ui.drag = false; paintTime(); }, 0); });
+  });
   seek.addEventListener('change', function () { ui.drag = false; audio.currentTime = Number(seek.value); paintTime(); });
 
-  function toast(msg) {
+  function toast(msg, keep) {
+    if (!msg) return;
     var el = document.getElementById('sl-toast');
     if (!el) {
       el = document.createElement('div'); el.id = 'sl-toast'; el.className = 'sl-toast'; el.setAttribute('role', 'status'); el.setAttribute('data-no-translate', '');
@@ -505,7 +586,7 @@
     }
     el.textContent = msg; el.classList.add('on');
     clearTimeout(ui.toastTimer);
-    ui.toastTimer = setTimeout(function () { el.classList.remove('on'); }, 3200);
+    if (!keep) ui.toastTimer = setTimeout(function () { el.classList.remove('on'); }, Math.max(3200, msg.length * 75));
   }
 
   // =====================================================================
@@ -527,7 +608,7 @@
       case 'bar-toggle': toggle(player.id); break;
       case 'bar-prev': step(-1); break;
       case 'bar-next': step(1); break;
-      case 'bar-close': closePlayer(); break;
+      case 'bar-close': arg = player.id; closePlayer(); if (document.activeElement) document.activeElement.blur(); focusOn('vb-play-' + arg); break;
     }
   });
   // Remember which notes are open, so a repaint does not close them

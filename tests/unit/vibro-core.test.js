@@ -79,25 +79,30 @@ test('file names: similar songs are not confused', () => {
 });
 
 test('import plan: 18 files give 17 songs, with the repeated one reported', () => {
-  const plan = V.planImport(Object.keys(NAMES).map((n) => file(n)), []);
+  const plan = V.planImport(Object.keys(NAMES).map((n) => file(n)), {});
   assert.equal(plan.save.length, 17);
   assert.deepEqual(plan.repeated.map((f) => f.name), ['sound-oasis-vts-sleep2.mp3']);
   assert.equal(plan.save.find((s) => s.id === 'aligned-174').type, 'audio/flac', 'the type comes from the extension when the phone gives none');
-  assert.equal(V.planImport([file('VTS-Sleep-1.mp3')], ['vts-sleep-1']).repeated.length, 1);
+  assert.equal(V.planImport([file('VTS-Sleep-1.mp3')], { 'vts-sleep-1': 1000 }).repeated.length, 1);
+});
+
+test('import plan: a different file of a song that is already here takes its place', () => {
+  const plan = V.planImport([file('VTS-Sleep-1.mp3', 500)], { 'vts-sleep-1': 1000 });
+  assert.deepEqual([plan.save.map((s) => s.id), plan.repeated.length], [['vts-sleep-1'], 0]);
 });
 
 test('import plan: unknown songs, other files and files not downloaded yet', () => {
-  const plan = V.planImport([file('Mi canción.mp3'), file('Mi canción.mp3'), file('foto.jpg', 10, 'image/jpeg'), file('VTS-Sleep-3.mp3', 0), file('grabacion', 10, 'audio/x-m4a')], []);
+  const plan = V.planImport([file('Mi canción.mp3'), file('Mi canción.mp3'), file('foto.jpg', 10, 'image/jpeg'), file('VTS-Sleep-3.mp3', 0), file('grabacion', 10, 'audio/x-m4a')], {});
   assert.deepEqual(plan.save.map((s) => [s.track, s.type]), [[null, 'audio/mpeg'], [null, 'audio/x-m4a']]);
   assert.equal(plan.save[0].id, 'other:mi cancion:1000');
   assert.deepEqual([plan.repeated.length, plan.ignored.length, plan.empty.length], [1, 1, 1]);
 });
 
 test('import plan: a song\'s own button names a file that says nothing, but never overrides a clear name', () => {
-  assert.equal(V.planImport([file('track01.mp3')], [], 'attract').save[0].id, 'attract');
-  assert.equal(V.planImport([file('VTS-Sleep-1.mp3')], [], 'attract').save[0].id, 'vts-sleep-1');
-  assert.equal(V.planImport([file('track01.mp3')], [], 'nope').save[0].track, null);
-  assert.equal(V.planImport([file('a.mp3'), file('b.mp3')], [], 'attract').save.filter((s) => s.track).length, 0);
+  assert.equal(V.planImport([file('track01.mp3')], {}, 'attract').save[0].id, 'attract');
+  assert.equal(V.planImport([file('VTS-Sleep-1.mp3')], {}, 'attract').save[0].id, 'vts-sleep-1');
+  assert.equal(V.planImport([file('track01.mp3')], {}, 'nope').save[0].track, null);
+  assert.equal(V.planImport([file('a.mp3'), file('b.mp3')], {}, 'attract').save.filter((s) => s.track).length, 0);
 });
 
 test('order and formats', () => {

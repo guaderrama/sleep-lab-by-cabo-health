@@ -17,6 +17,7 @@ function wav(seconds, hz = 60) {
   for (let i = 0; i < n; i++) b.writeInt16LE(Math.round(3000 * Math.sin(2 * Math.PI * hz * i / rate)), 44 + i * 2);
   return b;
 }
+const NASTY = 'Mi "><img src=x onerror=window.pwn=1> canción.wav';
 const song = (name, seconds = 30, hz) => ({ name, mimeType: '', buffer: wav(seconds, hz) });
 
 async function open(opts = {}) {
@@ -45,10 +46,10 @@ test('the area lists the 17 songs, sleep first, with the symbol, notes and offic
   assert.equal(await page.locator('.vb-song').count(), 17);
   assert.equal(await page.locator('.vb-song .vb-mark').count(), 7);
   const heads = (await page.locator('#vb-root .sl-card .sl-h2').allTextContents()).map((s) => s.trim());
-  assert.deepEqual(heads, ['Tus canciones', 'Para dormir', 'Para relajarte', 'Solo vibración', 'Para meditar y de ambiente', 'Cuida la vibración']);
+  assert.deepEqual(heads, ['Tus canciones', 'Para dormir', 'Para relajarte', 'Vibración sin música', 'Para meditar y de ambiente', 'Ten cuidado con la vibración']);
   assert.equal((await page.textContent('#bottom-nav [data-view="vibro"] span')).trim(), 'Vibroacústica');
   await page.click('#vb-more-weightless');
-  assert.match(await page.textContent('.vb-song[data-id="weightless"] .vb-info'), /Para bajar el estrés en 8 minutos/);
+  assert.match(await page.textContent('.vb-song[data-id="weightless"] .vb-info'), /Para un descanso de 8 minutos/);
   const links = await page.$$eval('#vb-root a', (as) => as.map((a) => [a.target, a.rel, new URL(a.href).protocol].join(' ')));
   assert.ok(links.every((l) => l === '_blank noopener https:'), links.join());
   assert.equal(await page.locator('#vb-bar').isHidden(), true);
@@ -58,10 +59,13 @@ test('the area lists the 17 songs, sleep first, with the symbol, notes and offic
 
 test('own files: recognised by name, repeated and non-audio ones reported, kept after a reload, never sent', async () => {
   const { ctx, page, errors, posts } = await open();
-  await load(page, [song('VTS-Sleep-2.wav'), song('sound-oasis-vts-sleep2.wav'), song('Weightless Part 1 - Marconi Union.wav'), song('Mi <b>canción</b>.wav'), { name: 'foto.jpg', mimeType: 'image/jpeg', buffer: Buffer.from('x') }]);
+  await load(page, [song('VTS-Sleep-2.wav'), song('sound-oasis-vts-sleep2.wav'), song('Weightless Part 1 - Marconi Union.wav'), song(NASTY), { name: 'foto.jpg', mimeType: 'image/jpeg', buffer: Buffer.from('x') }]);
   assert.equal((await state(page)).note, 'Listo: 3 cargadas. 1 ya estaba. 1 archivo no es de audio.');
-  assert.match(await page.textContent('#vb-root'), /2 de 17 canciones cargadas y 1 más tuyas/);
-  assert.match(await page.textContent('#vb-root .sl-card:nth-last-of-type(2)'), /Otras tuyas[\s\S]*Mi <b>canción<\/b>/, 'file names are shown as plain text');
+  assert.match(await page.textContent('#vb-root'), /2 de 17 canciones cargadas y 1 más tuya(?!s)/);
+  const mine = page.locator('.vb-song[data-id^="other:"]');
+  assert.equal((await mine.locator('.vb-title').textContent()).trim(), NASTY.replace('.wav', ''), 'file names are shown as plain text');
+  assert.ok((await mine.locator('.vb-file-name').textContent()).includes(NASTY));
+  assert.deepEqual([await page.locator('#vb-root img').count(), await page.evaluate(() => window.pwn)], [0, undefined]);
   await page.reload({ waitUntil: 'load' });
   await until(page, () => window.VibroApp.getState().ready && window.VibroApp.getState().songs.length === 3);
   assert.equal((await state(page)).songs.some((s) => s.session), false);
@@ -144,11 +148,19 @@ test('timer: counts while it plays, turns the music off and starts over next tim
   assert.match(await page.textContent('#vb-bar-left'), /Se apaga en (15:00|14:5\d)/);
   await page.click('#vb-bar-toggle');
   const paused = (await state(page)).left;
-  await page.evaluate(() => { const now = Date.now; Date.now = () => now() + (window.skew || 0); window.skew = 10 * 60000; });
+  await page.evaluate(() => { const now = Date.now; Date.now = () => now() + (window.skew || 0); window.skew = 5 * 60000; });
   await page.click('#vb-bar-toggle');
   await page.waitForTimeout(400);
   assert.ok((await state(page)).left > paused - 5, 'time in pause does not count');
-  await page.evaluate(() => { window.skew += 14.9 * 60000; });
+  await page.evaluate(() => { window.skew += 14 * 60000; });
+  await until(page, () => window.VibroApp.getState().left < 60);
+  await page.click('#vb-bar-toggle');
+  await page.waitForTimeout(200);
+  await page.evaluate(() => { window.skew += 20 * 3600000; });
+  await page.click('#vb-bar-toggle');
+  await until(page, () => window.VibroApp.getState().left > 14 * 60);
+  await page.waitForTimeout(400);
+  await page.evaluate(() => { window.skew += 15.1 * 60000; });
   await until(page, () => !window.VibroApp.getState().playing);
   assert.equal((await state(page)).left, null);
   await page.click('#vb-bar-toggle');
@@ -164,6 +176,135 @@ test('no room or private mode: the song still plays now, and the person is told 
   assert.match(s.note, /1 no se pudo guardar/);
   await page.click('#vb-play-vts-sleep-3');
   await playing(page, 'vts-sleep-3');
+  await ctx.close();
+});
+
+test('lock-screen buttons play, pause, go on and stop, and follow the songs that are loaded', async () => {
+  const { ctx, page, errors } = await open({ init: () => {
+    window.lock = {};
+    const set = navigator.mediaSession.setActionHandler.bind(navigator.mediaSession);
+    navigator.mediaSession.setActionHandler = (a, f) => { window.lock[a] = f; set(a, f); };
+  } });
+  await load(page, [song('VTS-Sleep-2.wav')]);
+  await page.click('#vb-play-vts-sleep-2');
+  await playing(page, 'vts-sleep-2');
+  assert.equal(await page.evaluate(() => window.lock.nexttrack), null, 'nothing to go on to');
+  await load(page, [song('VTS-Sleep-1.wav')]);
+  await page.evaluate(() => window.lock.nexttrack());
+  await playing(page, 'vts-sleep-1');
+  await page.evaluate(() => window.lock.pause());
+  assert.equal((await state(page)).playing, false);
+  await page.evaluate(() => window.lock.play());
+  await playing(page, 'vts-sleep-1');
+  await page.evaluate(() => window.lock.previoustrack());
+  await playing(page, 'vts-sleep-2');
+  await page.evaluate(() => window.lock.stop());
+  assert.equal((await state(page)).id, null);
+  assert.equal(await page.evaluate(() => window.lock.play), null);
+  assert.deepEqual(errors, []);
+  await ctx.close();
+});
+
+test('a bad file can be replaced, and does not stop the queue', async () => {
+  const { ctx, page, errors } = await open();
+  const bad = (name) => ({ name, mimeType: 'audio/flac', buffer: Buffer.from('this is not audio at all') });
+  await load(page, [song('VTS-Sleep-2.wav', 1), bad('VTS-Sleep-3.flac'), song('VTS-Sleep-1.wav', 30)]);
+  await page.click('#vb-after-next');
+  await page.click('#vb-play-vts-sleep-2');
+  await playing(page, 'vts-sleep-1');
+  assert.match(await page.textContent('#sl-toast'), /VTS Sleep 3/);
+  await load(page, [bad('VTS-Sleep-3.flac'), song('VTS-Sleep-1.wav', 30)]);
+  assert.equal((await state(page)).note, 'Listo: 1 cargada. 1 ya estaba.', 'one that failed may be loaded again');
+  await load(page, [song('VTS-Sleep-3.wav')]);
+  assert.equal((await state(page)).note, 'Listo: 1 cargada.');
+  await page.click('#vb-play-vts-sleep-3');
+  await playing(page, 'vts-sleep-3');
+  assert.deepEqual(errors, []);
+  await ctx.close();
+});
+
+test('phones that lose their hold on a stored file or on the storage recover by themselves', async () => {
+  const { ctx, page, errors } = await open();
+  await load(page, [song('VTS-Sleep-2.wav')]);
+  await page.evaluate(() => {
+    const url = URL.createObjectURL; let n = 0;
+    URL.createObjectURL = (b) => (n++ === 0 ? 'blob:' + location.origin + '/gone' : url.call(URL, b));
+  });
+  await page.click('#vb-play-vts-sleep-2');
+  await playing(page, 'vts-sleep-2');
+  await page.click('#vb-bar-close');
+  await page.evaluate(() => {
+    const tx = IDBDatabase.prototype.transaction; let n = 0;
+    IDBDatabase.prototype.transaction = function (...a) { if (n++ === 0) throw new DOMException('closing', 'InvalidStateError'); return tx.apply(this, a); };
+  });
+  await page.click('#vb-more-vts-sleep-2');
+  await page.click('#vb-remove-vts-sleep-2');
+  await until(page, () => window.VibroApp.getState().songs.length === 0);
+  await page.reload({ waitUntil: 'load' });
+  await until(page, () => window.VibroApp.getState().ready);
+  assert.equal((await state(page)).songs.length, 0, 'it was really removed');
+  assert.deepEqual(errors, []);
+  await ctx.close();
+});
+
+test('when the storage cannot be read or changed, the person is told and nothing is lost', async () => {
+  const { ctx, page } = await open();
+  await load(page, [song('VTS-Sleep-2.wav')]);
+  await page.evaluate(() => { window.tx = IDBDatabase.prototype.transaction; IDBDatabase.prototype.transaction = () => { throw new DOMException('lost', 'UnknownError'); }; });
+  await page.click('#vb-more-vts-sleep-2');
+  await page.click('#vb-remove-vts-sleep-2');
+  await until(page, () => /No se pudo quitar/.test(document.getElementById('sl-toast').textContent));
+  assert.equal((await state(page)).songs.length, 1);
+  await page.addInitScript(() => { window.tx = IDBDatabase.prototype.transaction; IDBDatabase.prototype.transaction = () => { throw new DOMException('lost', 'UnknownError'); }; });
+  await page.reload({ waitUntil: 'load' });
+  await until(page, () => /No pudimos leer tus canciones/.test(document.getElementById('vb-status').textContent));
+  await page.evaluate(() => { IDBDatabase.prototype.transaction = window.tx; window.showView('home'); window.showView('vibro'); });
+  await until(page, () => window.VibroApp.getState().songs.length === 1);
+  await ctx.close();
+});
+
+test('a cloud file that cannot be read is not counted as loaded', async () => {
+  const { ctx, page } = await open();
+  await page.evaluate(() => { const real = Blob.prototype.arrayBuffer; Blob.prototype.arrayBuffer = function () { return window.offline ? Promise.reject(new DOMException('gone', 'NotReadableError')) : real.call(this); }; window.offline = true; });
+  await load(page, [song('VTS-Sleep-2.wav')]);
+  const s = await state(page);
+  assert.equal(s.songs.length, 0);
+  assert.equal(s.note, 'No se cargó ninguna nueva. 1 no se pudo leer: ábrela primero en Dropbox para que se descargue y vuelve a intentar.');
+  assert.equal(await page.textContent('#sl-toast'), s.note, 'the reason is shown next to the person, not only up the page');
+  await ctx.close();
+});
+
+test('loading with + keeps the place in the list and leaves the focus on that song', async () => {
+  const { ctx, page } = await open();
+  const button = page.locator('#vb-play-attract');
+  await button.scrollIntoViewIfNeeded();
+  const before = (await button.boundingBox()).y;
+  const [chooser] = await Promise.all([page.waitForEvent('filechooser'), button.click()]);
+  await chooser.setFiles(song('Attract - OPUS.wav'));
+  await until(page, () => window.VibroApp.getState().songs.length === 1 && !window.VibroApp.getState().busy);
+  assert.ok(Math.abs((await button.boundingBox()).y - before) < 3, 'the list does not jump');
+  assert.equal(await page.evaluate(() => document.activeElement.id), 'vb-play-attract');
+  await ctx.close();
+});
+
+test('the position keeps moving after a drag that ends where it began', async () => {
+  const { ctx, page } = await open();
+  await load(page, [song('VTS-Sleep-2.wav')]);
+  await page.click('#vb-play-vts-sleep-2');
+  await playing(page, 'vts-sleep-2');
+  await page.evaluate(() => { const s = document.getElementById('vb-seek'); s.dispatchEvent(new Event('input')); s.dispatchEvent(new Event('pointerup')); });
+  await until(page, () => /0:0[2-9]/.test(document.getElementById('vb-now').textContent));
+  await ctx.close();
+});
+
+test('the install banner does not cover the player', async () => {
+  const { ctx, page } = await open();
+  await load(page, [song('VTS-Sleep-2.wav')]);
+  await page.click('#vb-play-vts-sleep-2');
+  await playing(page, 'vts-sleep-2');
+  await page.evaluate(() => showInstallBanner());
+  await page.click('#vb-bar-toggle', { timeout: 3000 });
+  assert.equal((await state(page)).playing, false);
   await ctx.close();
 });
 
