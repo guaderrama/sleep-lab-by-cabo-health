@@ -73,9 +73,9 @@ test('forged, altered or expired sessions are refused, and a new password closes
 });
 
 test('without a password set, or with a short one, it stays closed', async () => {
-  for (const [extra, error] of [[{ MUSIC_PASSWORD: undefined }, 'not-configured'], [{ MUSIC_PASSWORD: 'trece-letras-' }, 'password-too-short'], [{ SESSION_KEY: undefined }, 'not-configured'], [{ SESSION_KEY: 'corta' }, 'not-configured']]) {
+  for (const [extra, error] of [[{ MUSIC_PASSWORD: undefined }, 'not-configured'], [{ MUSIC_PASSWORD: 'siete-l' }, 'password-too-short'], [{ SESSION_KEY: undefined }, 'not-configured'], [{ SESSION_KEY: 'corta' }, 'not-configured']]) {
     const env = fakeEnv(songs, extra);
-    for (const res of [await call(env, '/api/music/songs'), await signIn(env, 'trece-letras-'), await signIn(env, 'undefined')]) assert.deepEqual([res.status, await res.json()], [503, { error }]);
+    for (const res of [await call(env, '/api/music/songs'), await signIn(env, 'siete-l'), await signIn(env, 'undefined')]) assert.deepEqual([res.status, await res.json()], [503, { error }]);
   }
 });
 

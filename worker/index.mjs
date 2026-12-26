@@ -4,13 +4,13 @@
  * private R2 bucket (MUSIC) with no public address, and leave it only through this file.
  *
  * Secrets, never in the repository:
- *   MUSIC_PASSWORD  chosen by the owner in the Cloudflare dashboard (14 characters or more:
- *                   three or four words)
+ *   MUSIC_PASSWORD  chosen by the owner in the Cloudflare dashboard (8 characters or more;
+ *                   the longer, the harder to guess)
  *   SESSION_KEY     random; signs the session cookie
  */
 const COOKIE = 'sl_music';
 const SESSION_DAYS = 180;
-const MIN_PASSWORD = 14;
+const MIN_PASSWORD = 8;
 const PREFIX = 'songs/';
 const ID = /^[a-z0-9-]{1,60}$/; // a file stored under any other name is not a song of the app
 
@@ -57,7 +57,7 @@ function whatIsMissing(env) {
 
 async function login(request, env) {
   // Per visitor and for everyone together. Cloudflare counts these per location and only roughly, so
-  // they slow guessing down; what makes it hopeless is a long password (MIN_PASSWORD).
+  // they slow guessing down; what makes it hopeless is a long password, which is up to the owner.
   const ip = request.headers.get('CF-Connecting-IP') || 'unknown';
   const allowed = (await env.LOGIN_VISITOR.limit({ key: ip })).success && (await env.LOGIN_TOTAL.limit({ key: 'all' })).success;
   if (!allowed) return json({ error: 'wait' }, 429, { 'Retry-After': '60' });

@@ -22,5 +22,5 @@
     { "name": "LOGIN_VISITOR", "namespace_id": "72601", "simple": { "limit": 6, "period": 60 } },
     { "name": "LOGIN_TOTAL", "namespace_id": "72602", "simple": { "limit": 40, "period": 60 } }
   ]
-  // Secrets, set in the dashboard: MUSIC_PASSWORD (14 characters or more), SESSION_KEY (random, 32 or more)
+  // Secrets, set in the dashboard: MUSIC_PASSWORD (8 characters or more), SESSION_KEY (random, 32 or more)
 }

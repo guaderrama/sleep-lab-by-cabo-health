@@ -390,7 +390,7 @@ test('after a cut it does what "when the song ends" says now', async (t) => {
 });
 
 test('a password that is too short is explained, and deleting copies tells the truth', async (t) => {
-  const { page, cloud, asked } = await open(t, { env: { MUSIC_PASSWORD: 'clave corta' } });
+  const { page, cloud, asked } = await open(t, { env: { MUSIC_PASSWORD: 'corta' } });
   assert.match(await page.textContent('#vb-root'), /contraseña de la música es muy corta/);
   cloud.env = fakeEnv(SONGS());
   await page.reload({ waitUntil: 'load' }); await ready(page);
