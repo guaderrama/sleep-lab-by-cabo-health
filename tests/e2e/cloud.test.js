@@ -237,6 +237,87 @@ test('a cut longer than that is not: the music stays ready, one tap away', async
   await until(page, () => { const s = window.VibroApp.getState(); return s.playing && s.time > 20.1 && s.time < 26; });
 });
 
+test('when the connection comes back badly it keeps trying, whatever follows the song', async (t) => {
+  await Promise.all(['stop', 'next', 'repeat'].map(async (after) => {
+    const { page } = await open(t, { fast: true });
+    await enter(page); await cloudIs(page, 'open');
+    await page.click('#vb-after-' + after);
+    await page.click('#vb-play-vts-sleep-2'); await playing(page, 'vts-sleep-2');
+    await noList(page); await cutAt(page, 20);
+    await page.waitForTimeout(5000); // the four tries take 3.5 s here
+    await page.unroute(LIST); await cloudIs(page, 'open'); // the list answers, the song does not yet
+    await page.waitForTimeout(300);
+    await page.unroute(SONG);
+    await until(page, () => { const s = window.VibroApp.getState(); return s.playing && s.id === 'vts-sleep-2' && s.time > 20.1 && s.time < 30; });
+  }));
+});
+
+test('a song on repeat gets all its tries again after playing well', async (t) => {
+  const { page } = await open(t, { fast: true });
+  await enter(page); await cloudIs(page, 'open');
+  await page.click('#vb-after-next');
+  await page.click('#vb-play-vts-sleep-3'); await playing(page, 'vts-sleep-3');
+  await cutAt(page, 25); await page.waitForTimeout(1800); // three tries used
+  await page.unroute(SONG);
+  await until(page, () => window.VibroApp.getState().playing && window.VibroApp.getState().time > 25.1);
+  await page.waitForTimeout(6000);
+  await page.click('#vb-after-repeat');
+  await page.evaluate(() => { window.testAudio.currentTime = 39.5; });
+  await until(page, () => { const s = window.VibroApp.getState(); return s.time > 1 && s.time < 10; }); // it went back to the start
+  await page.click('#vb-after-next');
+  await cutAt(page, 3); await page.waitForTimeout(700); // two more, which used to be too many
+  await page.unroute(SONG);
+  await until(page, () => { const s = window.VibroApp.getState(); return s.playing && s.id === 'vts-sleep-3' && s.time > 3.1 && s.time < 20; });
+});
+
+test('a cut right at the start of a song that was playing is waited for too', async (t) => {
+  const { page } = await open(t, { fast: true });
+  await enter(page); await cloudIs(page, 'open');
+  await page.click('#vb-after-repeat');
+  await page.click('#vb-play-weightless'); await playing(page, 'weightless');
+  await until(page, () => window.VibroApp.getState().time > 1);
+  await noList(page); await cutAt(page, 0);
+  await page.waitForTimeout(7000);
+  assert.equal((await state(page)).id, 'weightless');
+  await page.unroute(SONG); await page.unroute(LIST);
+  await playing(page, 'weightless');
+});
+
+test('a device that slept does not go on with the music by itself, and one tap plays it', async (t) => {
+  const { page } = await open(t, { fast: true });
+  await enter(page); await cloudIs(page, 'open');
+  const hours = (n) => page.evaluate((h) => { window.testSkip += h * 3600000; }, n);
+  const quiet = async (why) => { await until(page, () => !window.VibroApp.getState().playing); await page.waitForTimeout(1500); assert.deepEqual([(await state(page)).id, (await state(page)).playing], ['weightless', false], why); };
+  await page.click('#vb-play-weightless'); await playing(page, 'weightless');
+  await until(page, () => window.VibroApp.getState().time > 1.5);
+  await hours(8); await quiet('asleep while it played');
+  await page.click('#vb-bar-toggle'); await playing(page, 'weightless');
+  // Asleep while a cut song was being loaded again, very near its start
+  await page.evaluate(() => window.testAudio.addEventListener('loadedmetadata', () => { window.testSkip += 8 * 3600000; }, { once: true }));
+  await cutAt(page, 1.5); await page.unroute(SONG);
+  await quiet('asleep while it loaded');
+  // The phone's own play button, long after another sound took over
+  await page.click('#vb-bar-toggle'); await playing(page, 'weightless');
+  await page.evaluate(() => document.dispatchEvent(new Event('sleeplab:audiostart')));
+  await hours(1);
+  await page.evaluate(() => window.testAudio.play());
+  await page.waitForTimeout(1500);
+  assert.equal((await state(page)).playing, true);
+});
+
+test('if the session ends while a song plays, the night goes on with the songs kept on the phone', async (t) => {
+  const { page, cloud } = await open(t);
+  await enter(page); await cloudIs(page, 'open');
+  await keep(page, 'vts-sleep-3');
+  await page.click('#vb-after-next');
+  await page.click('#vb-play-vts-sleep-2'); await playing(page, 'vts-sleep-2');
+  cloud.env = fakeEnv(SONGS(), { MUSIC_PASSWORD: 'otra clave muy larga' });
+  await page.click('#vb-more-weightless'); await page.click('#vb-keep-weightless'); await cloudIs(page, 'locked');
+  assert.equal(await page.locator('#vb-bar-next').isEnabled(), true);
+  await page.evaluate(() => { window.testAudio.currentTime = 39.5; });
+  await playing(page, 'vts-sleep-3');
+});
+
 test('a phone that slept with a request pending does not start the music on waking', async (t) => {
   const { page } = await open(t, { fast: true });
   await enter(page); await cloudIs(page, 'open');

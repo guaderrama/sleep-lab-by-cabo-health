@@ -29,7 +29,8 @@
   var loaded = null;           // promise of the first read of the device storage
   var prefs = loadPrefs();
   var ui = { open: {}, busy: null, note: '', target: null, focus: null, toastTimer: null, waiting: false, drag: false };
-  var player = { id: null, url: null, left: null, last: 0, pausedAt: 0, dir: 0, retried: false, owner: false, cuts: 0, cutAt: 0, startAt: 0, retry: null, turn: 0, heard: 0, at: 0 };
+  var player = { id: null, url: null, left: null, last: 0, pausedAt: 0, dir: 0, retried: false, owner: false, cuts: 0, startAt: 0, retry: null, turn: 0, at: 0, heard: 0, sounded: false, sound: 0 };
+  // heard: when it last sounded; sounded: whether this song did; sound: for how many seconds since the last cut
   // state: unknown | none (no server here) | locked | open | offline (there is one, but it cannot be reached)
   var cloud = { state: 'unknown', songs: {}, here: false, short: false, tries: 0, checking: null, error: '', sending: false };
   knownCloud();
@@ -272,6 +273,7 @@
   function online() { return Object.keys(cloud.songs).length; }
   function setCloud(state, list) {
     var before = cloud.state + Object.keys(cloud.songs).join();
+    if (cloud.state === 'offline' && state === 'open') player.cuts = 0; // the connection is back: all the tries again
     cloud.state = state;
     if (list) {
       cloud.songs = {}; cloud.here = state !== 'none';
@@ -486,7 +488,7 @@
   // What comes before or after the current song. Without connection the ones kept on the phone go
   // first; if there is none, the next one anyway: the connection may be back by now.
   function neighbour(dir, keptOnly) {
-    var g = groupOf(player.id), ids = (g === 'other' ? otherIds() : V.inGroup(g).map(function (t) { return t.id; })).filter(available);
+    var g = groupOf(player.id), ids = (g === 'other' ? otherIds() : V.inGroup(g).map(function (t) { return t.id; })).filter(function (id) { return id === player.id || available(id); });
     var kept = ids.filter(function (id) { return id === player.id || songs[id]; });
     return ((keptOnly || cloud.state === 'offline') && V.neighbour(kept, player.id, dir)) || (keptOnly ? null : V.neighbour(ids, player.id, dir));
   }
@@ -501,7 +503,7 @@
     resume();
   }
   // Everything up to audio.play() runs inside the tap: phones refuse to start sound later
-  function open(id) { stopRetry(); player.heard = Date.now(); load(id); }
+  function open(id) { stopRetry(); player.heard = Date.now(); player.sounded = false; load(id); }
   function load(id) {
     var old = player.url;
     player.id = id; ui.drag = false; player.startAt = 0;
@@ -553,23 +555,15 @@
       load(id); player.startAt = at; resume();
     }, function () { if (wanted(turn)) giveUp(id); });
   }
-  // Asked every time the app is about to make sound after waiting for something: music that was turned
-  // off, or that went silent long ago with the phone asleep, must not start by itself.
+  // Asked every time the app is about to make sound after waiting for something
   function wanted(turn) {
-    tick(); // the wait counts for the timer, and may end it here
+    tick(); // the wait counts for the timer; this may end it here, or see that it was too long
     if (player.turn !== turn) return false; // turned off, closed or changed meanwhile
     if (audio.paused) { stopRetry(); return false; } // the phone paused it (a call, headphones)
-    return !tooLong();
-  }
-  function tooLong() {
-    if (Date.now() - player.heard <= NEW_SESSION_MS) return false;
-    var online = !player.url, title = songTitle(player.id);
-    pause();
-    if (online) toast(T('err.net', { t: title }));
     return true;
   }
   // After a song that was playing, what "when the song ends" says; after one that never started, the way we were going
-  function onward() { return audio.currentTime || player.startAt ? (prefs.after === 'next' ? 1 : 0) : player.dir; }
+  function onward() { return player.sounded ? (prefs.after === 'next' ? 1 : 0) : player.dir; }
   function giveUp(id, why) {
     var dir = onward();
     if (songs[id]) songs[id].failed = true;
@@ -579,16 +573,16 @@
   // A song from the cloud stopped arriving: wait a little longer each time and go on from the same point
   function cutOff(id, at) {
     var turn = player.turn;
-    if (at > player.cutAt + 5) player.cuts = 0; // it did advance since the last cut
-    player.cutAt = at;
-    // Without connection the next song would not arrive either: wait for it, until tooLong()
-    var patient = cloud.state === 'offline' && (at || player.dir);
+    if (player.sound > 5) player.cuts = 0; // it did sound since the last cut
+    player.sound = 0;
+    // Wait for this one, until tick() stops it, if no other follows or if it would not arrive either
+    var patient = cloud.state === 'offline' ? player.sounded || player.dir : player.sounded && !onward();
     if (player.cuts >= RETRY_MS.length && !patient) { giveUp(id, 'err.net'); return; }
     if (player.cuts || cloud.state === 'offline') { toast(T('net.wait'), true); ui.waiting = true; }
     player.retry = setTimeout(function () {
       checkCloud().then(function () {
         if (!wanted(turn)) return;
-        if (cloud.state === 'locked') { closePlayer(); toast(T('err.locked')); if (!at) showLogin(); return; }
+        if (cloud.state === 'locked') { closePlayer(); toast(T('err.locked')); if (!player.sounded) showLogin(); return; }
         // Better a song kept on the phone than a long silence
         if (cloud.state === 'offline' && player.cuts > 1 && onward() && neighbour(onward(), true)) { giveUp(id, 'err.net'); return; }
         load(id); player.startAt = at; resume();
@@ -597,7 +591,7 @@
   }
   // Whatever the person (or the timer) does next cancels the pending retry, or it would start music on its own
   function stopRetry() {
-    clearTimeout(player.retry); player.turn++; player.cuts = 0; player.cutAt = 0;
+    clearTimeout(player.retry); player.turn++; player.cuts = 0; player.sound = 0;
     hideWaiting();
   }
   function hideWaiting() { if (ui.waiting) { ui.waiting = false; document.getElementById('sl-toast').classList.remove('on'); } }
@@ -613,25 +607,39 @@
   // The timer counts listening time only. It is checked with the audio's own events as well,
   // because phones slow down page timers while the screen is locked.
   function tick() {
-    var now = Date.now(), spent = (now - player.last) / 1000, moved = audio.currentTime - player.at;
+    var now = Date.now(), spent = (now - player.last) / 1000, moved = audio.currentTime - player.at, length = audio.duration;
     player.last = now; player.at = audio.currentTime;
-    if (isPlaying() && moved > 0 && moved < spent + 2) player.heard = now; // it sounds; a jump to another point does not count
     if (isPlaying() && player.left !== null) {
       player.left -= spent;
       if (player.left <= 0) { player.left = null; stopRetry(); audio.pause(); audio.volume = 1; toast(T('timer.end')); }
       else fade();
+    }
+    if (isPlaying()) {
+      if (audio.loop && moved && isFinite(length)) moved += Math.round((spent - moved) / length) * length; // it went back to the start
+      // It sounds if it is where it should be by now: not moved by hand, nor left behind while the device slept
+      if (moved > 0 && moved < spent + 2 && (spent - moved < 60 || spent * 1000 < NEW_SESSION_MS)) {
+        player.heard = now; player.sounded = true; player.sound += moved;
+      } else if (now - player.heard > NEW_SESSION_MS) {
+        // Silent for too long, by a cut or with the device asleep: it must not start by itself hours later
+        var cut = player.cuts, title = songTitle(player.id);
+        pause();
+        if (cut) toast(T('err.net', { t: title }));
+      }
     }
     paintTime();
   }
   audio.addEventListener('timeupdate', tick);
   audio.addEventListener('durationchange', paintTime);
   audio.addEventListener('waiting', paintTime);
-  audio.addEventListener('loadedmetadata', function () { if (player.startAt) { audio.currentTime = player.startAt; player.startAt = 0; } });
+  audio.addEventListener('loadedmetadata', function () { if (player.startAt) { audio.currentTime = player.at = player.startAt; player.startAt = 0; } });
   setInterval(function () { if (isPlaying()) tick(); }, 1000);
+  // Turned on without this app's buttons, by the phone's own controls: it is wanted just the same
+  audio.addEventListener('play', function () { if (player.pausedAt) player.heard = player.last = Date.now(); });
   audio.addEventListener('playing', function () {
     hideWaiting();
-    if (tooLong()) return; // it was stuck, and the phone went to sleep
-    player.last = Date.now(); player.pausedAt = 0; paint();
+    tick();
+    if (!isPlaying()) return; // it was stuck, and the device went to sleep
+    player.pausedAt = 0; paint();
     if (!player.url && cloud.state === 'offline') checkCloud(); // a song that arrives proves there is connection
   });
   audio.addEventListener('pause', function () { if (audio.ended || !audio.paused) return; player.pausedAt = Date.now(); paint(); });

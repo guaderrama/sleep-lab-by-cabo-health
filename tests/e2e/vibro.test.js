@@ -261,7 +261,10 @@ test('timer: counts while it plays, turns the music off and starts over next tim
   await page.click('#vb-bar-toggle');
   await page.waitForTimeout(400);
   assert.ok((await state(page)).left > paused - 5, 'time in pause does not count');
-  await page.evaluate(() => { window.skew += 14 * 60000; });
+  // In two steps: ten minutes with the clock running and the song still means that the device slept
+  await page.evaluate(() => { window.skew += 7 * 60000; });
+  await until(page, () => window.VibroApp.getState().left < 8 * 60);
+  await page.evaluate(() => { window.skew += 7 * 60000; });
   await until(page, () => window.VibroApp.getState().left < 60);
   await page.click('#vb-bar-toggle');
   await page.waitForTimeout(200);
