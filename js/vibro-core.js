@@ -12,8 +12,33 @@
   var SPOTIFY = 'https://open.spotify.com/track/';
   var OASIS = 'https://www.soundoasis.com/products/';
 
-  // Order of the sections on screen: sleep first.
+  var APPLE_JOURNEY = 'https://music.apple.com/us/album/musicure-1-the-journey/993443036?i=';
+
+  // Order of the sections on screen: sleep first, then stress.
   var GROUPS = ['sleep', 'relax', 'pure', 'meditate'];
+
+  // The seven parts of "MusiCure 1 - The Journey" have very common names (Night, Dawn...), so the file
+  // name must also say Niels Eje or MusiCure, and may only add the track number and the album name.
+  function journeyPart(n, id, title, time, useEs, useEn) {
+    var extra = '(?:\\d+|niels eje|musicure|the journey)';
+    return {
+      id: 'journey-' + id, group: 'relax', vibro: false, album: 'MusiCure 1 – The Journey', title: title, artist: 'Niels Eje', time: time, hz: null,
+      link: { kind: 'apple', url: APPLE_JOURNEY + (993443036 + n) },
+      match: new RegExp('^(?=.*\\b(?:niels eje|musicure)\\b)(?:' + extra + ' )*' + title.toLowerCase() + '(?: ' + extra + ')*$'),
+      es: {
+        what: 'Parte ' + n + ' de 7 de The Journey, un disco danés de 2003 pensado para bajar el estrés. Lleva instrumentos acústicos y sonidos de la naturaleza.',
+        use: useEs,
+        feel: 'Es para oír. El autor no publica qué graves lleva.',
+        proof: 'En un estudio con 300 personas que esperaban un examen, la música de MusiCure no bajó los nervios de forma clara. La que cada persona escogió, sí: usa la que más te guste.'
+      },
+      en: {
+        what: 'Part ' + n + ' of 7 of The Journey, a Danish album from 2003 created to ease stress. It has acoustic instruments and nature sounds.',
+        use: useEn,
+        feel: 'Made for listening. The author does not publish its low notes.',
+        proof: 'In a study with 300 people waiting for an exam, MusiCure music did not clearly calm their nerves. The music each person chose did: use the one you like best.'
+      }
+    };
+  }
 
   /*
    * vibro: it gets the symbol. Published by a maker of vibroacoustic beds or equipment, and its
@@ -168,7 +193,23 @@
       }
     },
 
-    // ----- Relax -----
+    // ----- Stress and relaxing -----
+    {
+      id: 'vts-relax-1', group: 'relax', vibro: true, title: 'VTS Relax 1', artist: 'Sound Oasis', time: '14 min', hz: '40–68 Hz',
+      link: { kind: 'store', url: OASIS + 'vts-relax-1' }, match: /\bvts relax ?0?1\b/,
+      es: {
+        what: 'Olas del mar con teclados, voz y guitarra, sobre graves de alrededor de 40, 52 y 68 Hz. La hace una marca de equipo vibroacústico.',
+        use: 'Para bajar el estrés en tu cama vibroacústica, de día o antes de dormir.',
+        feel: 'Sus graves son para sentirse. La bocina de un teléfono no los alcanza: usa la cama o una bocina con buenos graves.',
+        proof: 'No encontramos un estudio de esta pista.'
+      },
+      en: {
+        what: 'Ocean waves with keyboards, voice and guitar, over low notes around 40, 52 and 68 Hz. Made by a brand of vibroacoustic equipment.',
+        use: 'To ease stress on your vibroacoustic bed, during the day or before sleep.',
+        feel: 'Its low notes are meant to be felt. A phone speaker cannot reach them: use the bed or a speaker with good bass.',
+        proof: 'We found no study of this track.'
+      }
+    },
     {
       id: 'aligned-174', group: 'relax', vibro: true, title: 'My Body Is Aligned 174Hz', artist: 'inHarmony, Hohm', time: '11:11', hz: '174 Hz',
       link: { kind: 'spotify', url: SPOTIFY + '0ln0dCfsaNEsPlZGK1QZmg' }, match: /\bmy body is aligned\b/,
@@ -217,6 +258,45 @@
         proof: 'We found no study of this track.'
       }
     },
+    {
+      id: 'deep-relaxation-one', group: 'relax', vibro: false, title: 'Deep Relaxation One', artist: 'Jeffrey Thompson', time: '30:56', hz: null,
+      link: { kind: 'spotify', url: SPOTIFY + '5UWMUlEip6IsnYW3MDX1wU' }, match: /\bdeep relaxation (one|1)\b/,
+      es: {
+        what: 'Media hora seguida, de 1999. Es del autor de Delta Sleep One, que también diseña mesas y sillones de sonido.',
+        use: 'Para un descanso largo, o para bajar el ritmo antes de dormir.',
+        feel: 'Es para oír. El autor no publica qué graves lleva.',
+        proof: 'No encontramos un estudio de esta pista.'
+      },
+      en: {
+        what: 'Half an hour in one piece, from 1999. By the author of Delta Sleep One, who also designs sound tables and chairs.',
+        use: 'For a long rest, or to slow down before sleep.',
+        feel: 'Made for listening. The author does not publish its low notes.',
+        proof: 'We found no study of this track.'
+      }
+    },
+    {
+      id: 'cosmic-consciousness', group: 'relax', vibro: false, headphones: true, title: 'Cosmic Consciousness', artist: 'Barry Goldstein, Hemi-Sync', time: '1:00:01', hz: null,
+      link: { kind: 'spotify', url: SPOTIFY + '12msLcR21Z1W1SvS5FUvLh' }, match: /\bcosmic consciousness\b/,
+      es: {
+        what: 'Una hora seguida de teclados y sintetizadores. Tiene más de un millón de reproducciones en Spotify.',
+        use: 'Para una sesión larga de relajación o para meditar.',
+        feel: 'Es para oír. Lleva pulsos que necesitan audífonos.',
+        proof: 'No encontramos un estudio de esta pista.'
+      },
+      en: {
+        what: 'One hour in one piece, with keyboards and synthesizers. It has over a million plays on Spotify.',
+        use: 'For a long relaxation session or to meditate.',
+        feel: 'Made for listening. It carries pulses that need headphones.',
+        proof: 'We found no study of this track.'
+      }
+    },
+    journeyPart(1, 'dawn', 'Dawn', '9:48', 'Para empezar un descanso largo: el disco completo dura una hora.', 'To start a long rest: the whole album lasts one hour.'),
+    journeyPart(2, 'journey', 'Journey', '8:27', 'Para un descanso de unos 8 minutos.', 'For a break of about 8 minutes.'),
+    journeyPart(3, 'heart', 'Song of the Heart', '9:54', 'Para un descanso de 10 minutos, de día o antes de acostarte.', 'For a 10-minute break, during the day or before bed.'),
+    journeyPart(4, 'enchantment', 'Enchantment', '8:51', 'Para un descanso de unos 9 minutos.', 'For a break of about 9 minutes.'),
+    journeyPart(5, 'poem', 'Poem', '3:14', 'Para una pausa corta: es la más breve del disco.', 'For a short pause: it is the shortest on the album.'),
+    journeyPart(6, 'twilight', 'Twilight', '5:16', 'Para una pausa de 5 minutos.', 'For a 5-minute pause.'),
+    journeyPart(7, 'night', 'Night', '14:57', 'Para cerrar el día: es la última del disco y la más larga.', 'To close the day: it is the last on the album and the longest.'),
 
     // ----- Pure vibration -----
     {
@@ -308,6 +388,7 @@
     { ids: ['drifting-delta'], who: 'Cordi', year: 2019, url: 'https://pmc.ncbi.nlm.nih.gov/articles/PMC6591240/' },
     { ids: ['floating-free', 'journey-dreamland'], who: 'Picard', year: 2014, url: 'https://pubmed.ncbi.nlm.nih.gov/24555178/' },
     { ids: ['delta-sleep-one'], who: 'Lazic', year: 2007, url: 'https://stanlazic.github.io/PDF/2007_Lazic_IJP.pdf' },
+    { ids: ['journey-dawn', 'journey-journey', 'journey-heart', 'journey-enchantment', 'journey-poem', 'journey-twilight', 'journey-night'], who: 'Jeppesen', year: 2019, url: 'https://pubmed.ncbi.nlm.nih.gov/30915199/' },
     { ids: ['weightless'], who: 'Graff', year: 2019, url: 'https://pubmed.ncbi.nlm.nih.gov/31320504/' }
   ];
 
@@ -319,7 +400,8 @@
 
   function extension(name) { var m = /\.([a-z0-9]{2,4})$/i.exec(String(name || '')); return m ? m[1].toLowerCase() : ''; }
   // Phones often hand over FLAC files with an empty type, so the extension decides.
-  function mimeFor(name, type) { return TYPES[extension(name)] || (/^audio\//.test(type || '') ? type : ''); }
+  // Playlists (.m3u8) can arrive labelled as audio, but they hold no sound.
+  function mimeFor(name, type) { return TYPES[extension(name)] || (/^audio\/(?!.*mpegurl|.*scpls)/i.test(type || '') ? type : ''); }
   function isAudio(name, type) { return mimeFor(name, type) !== ''; }
 
   function normalize(name) {

@@ -24,24 +24,36 @@ const NAMES = {
   'Journey to Dreamland - SonicAid.flac': 'journey-dreamland',
   'Delta Sleep One - Dr. Jeffrey Thompson.flac': 'delta-sleep-one',
   'Deep Alpha 2.0, Pt. 13 - Steven Halpern, Jorge Alfano.flac': 'deep-alpha-13',
-  'Weightless Part 1 - Marconi Union.flac': 'weightless'
+  'Weightless Part 1 - Marconi Union.flac': 'weightless',
+  'VTS Relax 1 - Sound Oasis.mp3': 'vts-relax-1',
+  'VTS-Relax-1.mp3': 'vts-relax-1',
+  'Deep Relaxation One - Dr. Jeffrey Thompson.flac': 'deep-relaxation-one',
+  'Cosmic Consciousness - Barry Goldstein, Hemi-Sync.flac': 'cosmic-consciousness',
+  '01 - Dawn - Niels Eje.flac': 'journey-dawn',
+  '02 - Journey - Niels Eje.flac': 'journey-journey',
+  '03 - Song of the Heart - Niels Eje.flac': 'journey-heart',
+  '04 - Enchantment - Niels Eje.flac': 'journey-enchantment',
+  '05 - Poem - Niels Eje.flac': 'journey-poem',
+  '06 - Twilight - Niels Eje.flac': 'journey-twilight',
+  '07 - Night - Niels Eje.flac': 'journey-night'
 };
 
-test('catalogue: 17 songs, unique ids, complete notes in both languages', () => {
-  assert.equal(V.TRACKS.length, 17);
-  assert.equal(new Set(V.TRACKS.map((t) => t.id)).size, 17);
+test('catalogue: 27 songs, unique ids, complete notes in both languages', () => {
+  assert.equal(V.TRACKS.length, 27);
+  assert.equal(new Set(V.TRACKS.map((t) => t.id)).size, 27);
   for (const t of V.TRACKS) {
     assert.ok(V.GROUPS.includes(t.group), t.id);
-    assert.match(t.link.url, /^https:\/\/(open\.spotify\.com\/track\/[A-Za-z0-9]{22}|www\.soundoasis\.com\/products\/[a-z0-9-]+)$/);
+    assert.match(t.link.url, /^https:\/\/(open\.spotify\.com\/track\/[A-Za-z0-9]{22}|www\.soundoasis\.com\/products\/[a-z0-9-]+|music\.apple\.com\/us\/album\/[a-z0-9-]+\/\d+\?i=\d+)$/);
     assert.equal(typeof t.vibro, 'boolean', t.id);
     for (const lang of ['es', 'en']) for (const k of ['what', 'use', 'feel', 'proof']) assert.ok(t[lang][k].length > 8, t.id + ' ' + lang + ' ' + k);
   }
-  assert.equal(new Set(V.TRACKS.map((t) => t.link.url)).size, 17, 'every song has its own link');
+  assert.equal(new Set(V.TRACKS.map((t) => t.link.url)).size, 27, 'every song has its own link');
 });
 
-test('catalogue: sleep comes first, and inside each section the ones you feel come first', () => {
-  assert.equal(V.GROUPS[0], 'sleep');
-  assert.equal(V.GROUPS.reduce((n, g) => n + V.inGroup(g).length, 0), 17);
+test('catalogue: sleep comes first, stress second, and inside each section the ones you feel come first', () => {
+  assert.deepEqual(V.GROUPS.slice(0, 2), ['sleep', 'relax']);
+  assert.deepEqual(V.GROUPS.map((g) => V.inGroup(g).length), [9, 13, 2, 3]);
+  assert.equal(V.GROUPS.reduce((n, g) => n + V.inGroup(g).length, 0), 27);
   for (const g of V.GROUPS) {
     const flags = V.inGroup(g).map((t) => t.vibro);
     assert.deepEqual(flags, [...flags].sort((a, b) => b - a), g);
@@ -54,7 +66,7 @@ test('the symbol is never given to a song whose declared note is too high for a 
     assert.ok(top <= 200, t.id + ' ' + t.hz);
   }
   assert.deepEqual(V.TRACKS.filter((t) => t.vibro).map((t) => t.id).sort(),
-    ['aligned-174', 'deep-rest', 'vts-sleep-1', 'vts-sleep-2', 'vts-sleep-3', 'vts-study-2', 'vts-study-3']);
+    ['aligned-174', 'deep-rest', 'vts-relax-1', 'vts-sleep-1', 'vts-sleep-2', 'vts-sleep-3', 'vts-study-2', 'vts-study-3']);
 });
 
 test('every study named in the notes has a link, and it belongs to a known song', () => {
@@ -68,20 +80,22 @@ test('every study named in the notes has a link, and it belongs to a known song'
 
 test('file names: each one finds its song', () => {
   for (const [name, id] of Object.entries(NAMES)) assert.equal(V.matchTrack(name), id, name);
-  assert.equal(new Set(Object.values(NAMES)).size, 17);
+  assert.equal(new Set(Object.values(NAMES)).size, 27);
   assert.equal(V.matchTrack('02_opus_deep_rest.mp3'), 'deep-rest');
   assert.equal(V.matchTrack('WEIGHTLESS.MP3'), 'weightless');
+  assert.equal(V.matchTrack('MusiCure 1 - The Journey - 07 - Night.flac'), 'journey-night', 'the album name is not taken for the song "Journey"');
+  assert.equal(V.matchTrack('MusiCure 1 - The Journey - 02 - Journey.flac'), 'journey-journey');
 });
 
 test('file names: similar songs are not confused', () => {
   for (const name of ['VTS-Sleep-4.mp3', 'VTS-Sleep-20.mp3', 'VTS-Research-Study-1.mp3', 'Weightless Part 2 - Marconi Union.flac', 'Deep Alpha 2.0, Pt. 1.mp3',
-    'Deep Rest - Someone Else.mp3', 'Integration.mp3', 'Mi canción.mp3', '']) assert.equal(V.matchTrack(name), null, name);
+    'Deep Rest - Someone Else.mp3', 'VTS-Relax-2.mp3', 'Night.mp3', 'Journey - Someone Else.mp3', 'Night Birds - Niels Eje.flac', 'VTS Deep Relaxation & Reduced Anxiety - preview 30s.mp3', 'Integration.mp3', 'Mi canción.mp3', '']) assert.equal(V.matchTrack(name), null, name);
 });
 
-test('import plan: 18 files give 17 songs, with the repeated one reported', () => {
+test('import plan: 29 files give 27 songs, with the repeated ones reported', () => {
   const plan = V.planImport(Object.keys(NAMES).map((n) => file(n)), {});
-  assert.equal(plan.save.length, 17);
-  assert.deepEqual(plan.repeated.map((f) => f.name), ['sound-oasis-vts-sleep2.mp3']);
+  assert.equal(plan.save.length, 27);
+  assert.deepEqual(plan.repeated.map((f) => f.name), ['sound-oasis-vts-sleep2.mp3', 'VTS-Relax-1.mp3']);
   assert.equal(plan.save.find((s) => s.id === 'aligned-174').type, 'audio/flac', 'the type comes from the extension when the phone gives none');
   assert.equal(V.planImport([file('VTS-Sleep-1.mp3')], { 'vts-sleep-1': 1000 }).repeated.length, 1);
 });
@@ -92,10 +106,10 @@ test('import plan: a different file of a song that is already here takes its pla
 });
 
 test('import plan: unknown songs, other files and files not downloaded yet', () => {
-  const plan = V.planImport([file('Mi canción.mp3'), file('Mi canción.mp3'), file('foto.jpg', 10, 'image/jpeg'), file('VTS-Sleep-3.mp3', 0), file('grabacion', 10, 'audio/x-m4a')], {});
+  const plan = V.planImport([file('Mi canción.mp3'), file('Mi canción.mp3'), file('foto.jpg', 10, 'image/jpeg'), file('Top 5.m3u8', 10, 'audio/x-mpegurl'), file('VTS-Sleep-3.mp3', 0), file('grabacion', 10, 'audio/x-m4a')], {});
   assert.deepEqual(plan.save.map((s) => [s.track, s.type]), [[null, 'audio/mpeg'], [null, 'audio/x-m4a']]);
   assert.equal(plan.save[0].id, 'other:mi cancion:1000');
-  assert.deepEqual([plan.repeated.length, plan.ignored.length, plan.empty.length], [1, 1, 1]);
+  assert.deepEqual([plan.repeated.length, plan.ignored.length, plan.empty.length], [1, 2, 1]);
 });
 
 test('import plan: a song\'s own button names a file that says nothing, but never overrides a clear name', () => {

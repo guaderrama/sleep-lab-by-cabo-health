@@ -30,7 +30,7 @@
   var STR = {
     es: {
       'title': 'Vibroacústica',
-      'subtitle': 'Música para dormir, relajarte y sentir tu cama vibroacústica.',
+      'subtitle': 'Música para dormir, bajar el estrés y sentir tu cama vibroacústica.',
       'mark': 'Se siente en la cama',
       'legend': 'Este símbolo marca las hechas para sentirse en la cama: vienen de una marca de camas o equipo vibroacústico. Cuando la marca publica su nota, no es demasiado aguda para mover la cama.',
       'legend.more': 'Nos guiamos por lo que publica cada autor; no medimos los archivos. El orden no es por cuál funciona mejor: primero van las que se sienten.',
@@ -42,7 +42,7 @@
       'how': 'Cómo cargarlas desde Dropbox',
       'how.1': 'Ten la app de Dropbox en tu teléfono, con tu cuenta abierta.',
       'how.2': 'Toca «{b}». Si sale un menú con fotos y video, elige la opción de archivos. Luego busca Dropbox: en iPhone está en «Explorar»; en Android, en el menú de tres rayas.',
-      'how.3': 'Entra a tu carpeta, marca las canciones y toca «Abrir». Usa wifi: son archivos grandes.',
+      'how.3': 'Entra a tu carpeta, marca las canciones y toca «Abrir». Si las tienes en varias carpetas, repite con cada una: aquí se acomodan solas. Usa wifi: son archivos grandes.',
       'how.ios': 'En iPhone: si no sale Dropbox, abre la app Archivos, toca «Explorar», los tres puntos, «Editar» y actívalo. Agrega primero esta app a tu pantalla de inicio y carga ahí las canciones: Safari puede borrarlas si pasas 7 días sin abrir la página.',
       'how.one': 'Si no te deja marcar varias, cárgalas una por una con el botón + de cada canción. Si te pide permiso para la cámara o el micrófono, puedes decir que no: aquí no se usan.',
       'done': 'Listo: {n} cargadas.', 'done.1': 'Listo: 1 cargada.', 'done.0': 'No se cargó ninguna nueva.',
@@ -54,12 +54,12 @@
       'timer': 'Apagar la música en', 'timer.0': 'Sin límite', 'timer.n': '{n} min',
       'timer.help': 'Si tu cama vibra con la música, al parar la música para también la vibración.',
       'g.sleep': 'Para dormir', 'g.sleep.d': 'Primero las que se sienten en la cama.',
-      'g.relax': 'Para relajarte', 'g.relax.d': 'Para bajar el estrés, de día o antes de acostarte.',
+      'g.relax': 'Para el estrés y relajarte', 'g.relax.d': 'De día o antes de acostarte. Primero las que se sienten en la cama.', 'album': 'Disco: {name}',
       'g.pure': 'Vibración sin música', 'g.pure.d': 'No son música: son para sentir la cama.',
       'g.meditate': 'Para meditar y de ambiente', 'g.meditate.d': 'Para oír; no son de las que mueven la cama.',
       'g.other': 'Otras tuyas', 'g.other.d': 'Canciones que cargaste y no están en nuestra lista.',
       'headphones': 'con audífonos', 'silent': 'No se oye: es solo vibración.',
-      'session': 'solo por ahora', 'spotify': 'Oír en Spotify', 'store': 'Ver en Sound Oasis',
+      'session': 'solo por ahora', 'spotify': 'Oír en Spotify', 'apple': 'Ver en Apple Music', 'store': 'Ver en Sound Oasis',
       'more': 'Saber más', 'k.what': 'Qué es', 'k.use': 'Para qué', 'k.feel': 'Cómo se siente', 'k.proof': 'Qué se sabe', 'study': 'Ver el estudio ({who}, {year})',
       'file': 'Tu archivo: {name} ({size})', 'remove': 'Quitar de este teléfono', 'remove.all': 'Quitar todas de este teléfono',
       'remove.ask': '¿Quitar «{t}» de este teléfono? Tu archivo original no se borra.', 'remove.all.ask': '¿Quitar todas tus canciones de este teléfono? Tus archivos originales no se borran.', 'removed': 'Listo, se quitó.', 'remove.fail': 'No se pudo quitar. Cierra la app, ábrela otra vez e inténtalo de nuevo.',
@@ -70,11 +70,11 @@
       'care.2': 'Para dormir, usa «Apagar la música en», así la cama no vibra toda la noche.',
       'care.3': 'No uses la vibración si tienes marcapasos u otro implante, epilepsia o trombosis, durante el embarazo, o si te operaron o te lastimaste hace poco.',
       'foot': 'Datos de cada canción revisados en diciembre de 2026. La app no vende música ni gana nada con los enlaces.',
-      'home.text': '{n} canciones para dormir, relajarte y sentir tu cama, con una nota para conocer cada una.', 'home.btn': 'Abrir Vibroacústica'
+      'home.text': '{n} canciones para dormir, bajar el estrés y sentir tu cama, con una nota para conocer cada una.', 'home.btn': 'Abrir Vibroacústica'
     },
     en: {
       'title': 'Vibroacoustic',
-      'subtitle': 'Music to sleep, relax and feel your vibroacoustic bed.',
+      'subtitle': 'Music to sleep, ease stress and feel your vibroacoustic bed.',
       'mark': 'You feel it on the bed',
       'legend': 'This symbol marks tracks made to be felt on the bed: they come from a brand of vibroacoustic beds or equipment. When the brand publishes the note, it is not too high to move the bed.',
       'legend.more': 'We go by what each author publishes; we did not measure the files. The order is not about which works best: the ones you feel come first.',
@@ -86,7 +86,7 @@
       'how': 'How to load them from Dropbox',
       'how.1': 'Have the Dropbox app on your phone, signed in to your account.',
       'how.2': 'Tap "{b}". If a menu with photos and video appears, choose the files option. Then look for Dropbox: on iPhone it is under "Browse"; on Android, in the three-line menu.',
-      'how.3': 'Open your folder, select the songs and tap "Open". Use Wi-Fi: the files are large.',
+      'how.3': 'Open your folder, select the songs and tap "Open". If they are in several folders, repeat with each one: here they sort themselves. Use Wi-Fi: the files are large.',
       'how.ios': 'On iPhone: if Dropbox is not there, open the Files app, tap "Browse", the three dots, "Edit" and turn it on. Add this app to your home screen first and load the songs there: Safari may delete them if you go 7 days without opening the page.',
       'how.one': 'If it does not let you select several, load them one by one with the + button on each song. If it asks for the camera or the microphone, you can say no: they are not used here.',
       'done': 'Done: {n} loaded.', 'done.1': 'Done: 1 loaded.', 'done.0': 'No new songs were loaded.',
@@ -98,12 +98,12 @@
       'timer': 'Turn the music off in', 'timer.0': 'No limit', 'timer.n': '{n} min',
       'timer.help': 'If your bed vibrates with the music, it stops when the music stops.',
       'g.sleep': 'For sleep', 'g.sleep.d': 'The ones you feel on the bed come first.',
-      'g.relax': 'To relax', 'g.relax.d': 'To ease stress, during the day or before bed.',
+      'g.relax': 'For stress and to relax', 'g.relax.d': 'During the day or before bed. The ones you feel on the bed come first.', 'album': 'Album: {name}',
       'g.pure': 'Vibration without music', 'g.pure.d': 'Not music: they are for feeling the bed.',
       'g.meditate': 'To meditate and as background', 'g.meditate.d': 'For listening; these are not the ones that move the bed.',
       'g.other': 'Others of yours', 'g.other.d': 'Songs you loaded that are not on our list.',
       'headphones': 'with headphones', 'silent': 'You hear nothing: it is only vibration.',
-      'session': 'only for now', 'spotify': 'Listen on Spotify', 'store': 'See it at Sound Oasis',
+      'session': 'only for now', 'spotify': 'Listen on Spotify', 'apple': 'See it on Apple Music', 'store': 'See it at Sound Oasis',
       'more': 'Learn more', 'k.what': 'What it is', 'k.use': 'What for', 'k.feel': 'How it feels', 'k.proof': 'What is known', 'study': 'See the study ({who}, {year})',
       'file': 'Your file: {name} ({size})', 'remove': 'Remove from this phone', 'remove.all': 'Remove all from this phone',
       'remove.ask': 'Remove "{t}" from this phone? Your original file is not deleted.', 'remove.all.ask': 'Remove all your songs from this phone? Your original files are not deleted.', 'removed': 'Done, removed.', 'remove.fail': 'It could not be removed. Close the app, open it again and try once more.',
@@ -114,7 +114,7 @@
       'care.2': 'To sleep, use "Turn the music off in", so the bed does not vibrate all night.',
       'care.3': 'Do not use the vibration if you have a pacemaker or other implant, are pregnant, have epilepsy or thrombosis, or had a recent operation or injury.',
       'foot': 'Song details checked in December 2026. The app does not sell music and earns nothing from the links.',
-      'home.text': '{n} songs to sleep, relax and feel your bed, with a note about each one.', 'home.btn': 'Open Vibroacoustic'
+      'home.text': '{n} songs to sleep, ease stress and feel your bed, with a note about each one.', 'home.btn': 'Open Vibroacoustic'
     }
   };
   function lang() { return document.documentElement.lang === 'es' ? 'es' : 'en'; }
@@ -498,8 +498,11 @@
     if (song) out += '<p class="sl-muted sl-small vb-file-name">' + esc(T('file', { name: song.name, size: V.fmtSize(song.size) })) + '</p><button type="button" class="sl-btn sl-btn-small sl-btn-quiet" id="vb-remove-' + esc(id) + '" data-vb="remove" data-arg="' + esc(id) + '">' + icon('trash') + ' ' + esc(T('remove')) + '</button>';
     return out + '</details></div></li>';
   }
+  // The album name goes once, above its first song
+  function albumOf(id) { var t = V.byId(id); return t && t.album; }
+  function albumLine(id, before) { var a = albumOf(id); return a && a !== albumOf(before) ? '<li class="vb-album">' + icon('compact-disc') + ' ' + esc(T('album', { name: a })) + '</li>' : ''; }
   function renderGroup(g, ids) {
-    return '<section class="sl-card"><h2 class="sl-h2">' + icon({ sleep: 'moon', relax: 'spa', pure: 'bed', meditate: 'om', other: 'music' }[g]) + ' ' + esc(T('g.' + g)) + '</h2><p class="sl-muted sl-small">' + esc(T('g.' + g + '.d')) + '</p><ul class="vb-list">' + ids.map(renderSong).join('') + '</ul></section>';
+    return '<section class="sl-card"><h2 class="sl-h2">' + icon({ sleep: 'moon', relax: 'spa', pure: 'bed', meditate: 'om', other: 'music' }[g]) + ' ' + esc(T('g.' + g)) + '</h2><p class="sl-muted sl-small">' + esc(T('g.' + g + '.d')) + '</p><ul class="vb-list">' + ids.map(function (id, i) { return albumLine(id, ids[i - 1]) + renderSong(id); }).join('') + '</ul></section>';
   }
 
   function topOf(id) { var el = id && document.getElementById(id); return el && el.offsetParent ? el.getBoundingClientRect().top : null; }

@@ -24,6 +24,9 @@
 /* Songs */
 .vb-list { list-style: none; margin: 8px 0 0; padding: 0; }
 .vb-song { display: grid; grid-template-columns: 52px minmax(0, 1fr); gap: 12px; padding: 14px 0 6px; border-top: 1px solid rgba(255, 255, 255, 0.09); }
+.vb-album { padding: 18px 0 10px; border-top: 1px solid rgba(255, 255, 255, 0.09); color: #e4e4e7; font-weight: 700; }
+.vb-album i { color: var(--primary-glow); margin-right: 4px; }
+.vb-album + .vb-song { border-top: 0; padding-top: 4px; }
 .vb-play {
   width: 52px; height: 52px; border-radius: 50%; border: 1px solid var(--primary-glow); background: var(--primary-glow); color: #000;
   font-size: 1.15rem; cursor: pointer; display: flex; align-items: center; justify-content: center;

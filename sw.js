@@ -2,7 +2,7 @@
 // Enables offline functionality and caching
 
 // Bump on every deploy that changes cached files so clients drop stale copies
-const CACHE_NAME = 'sleeplab-v4';
+const CACHE_NAME = 'sleeplab-v5';
 const OFFLINE_URL = '/offline.html';
 
 // Files to cache immediately on install
