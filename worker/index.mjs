@@ -4,13 +4,15 @@
  * private R2 bucket (MUSIC) with no public address, and leave it only through this file.
  *
  * Secrets, never in the repository:
- *   MUSIC_PASSWORD  chosen by the owner in the Cloudflare dashboard (8 characters or more)
+ *   MUSIC_PASSWORD  chosen by the owner in the Cloudflare dashboard (14 characters or more:
+ *                   three or four words)
  *   SESSION_KEY     random; signs the session cookie
  */
 const COOKIE = 'sl_music';
 const SESSION_DAYS = 180;
-const MIN_PASSWORD = 8;
+const MIN_PASSWORD = 14;
 const PREFIX = 'songs/';
+const ID = /^[a-z0-9-]{1,60}$/; // a file stored under any other name is not a song of the app
 
 export default {
   async fetch(request, env) {
@@ -27,7 +29,8 @@ export default {
 
 async function api(request, env, url) {
   const method = request.method;
-  if (!isConfigured(env)) return json({ error: 'not-configured' }, 503);
+  const missing = whatIsMissing(env);
+  if (missing) return json({ error: missing }, 503);
 
   if (url.pathname === '/api/music/session') {
     // Changes the cookie: only this site's own pages may ask for it
@@ -37,23 +40,24 @@ async function api(request, env, url) {
     return json({ error: 'method' }, 405, { Allow: 'POST, DELETE' });
   }
 
-  const song = /^\/api\/music\/songs\/([a-z0-9-]{1,60})$/.exec(url.pathname);
-  if (!song && url.pathname !== '/api/music/songs') return json({ error: 'not-found' }, 404);
+  const song = url.pathname.startsWith('/api/music/songs/') ? url.pathname.slice('/api/music/songs/'.length) : null;
+  if (song === null ? url.pathname !== '/api/music/songs' : !ID.test(song)) return json({ error: 'not-found' }, 404);
   if (method !== 'GET' && method !== 'HEAD') return json({ error: 'method' }, 405, { Allow: 'GET, HEAD' });
   if (!(await hasSession(request, env))) return json({ error: 'locked' }, 401);
-  return song ? sendSong(request, env, PREFIX + song[1]) : listSongs(env);
+  return song ? sendSong(request, env, PREFIX + song) : listSongs(env);
 }
 
 // =====================================================================
 // Password and session
 // =====================================================================
-function isConfigured(env) {
-  return typeof env.MUSIC_PASSWORD === 'string' && env.MUSIC_PASSWORD.length >= MIN_PASSWORD &&
-    typeof env.SESSION_KEY === 'string' && env.SESSION_KEY.length >= 32;
+function whatIsMissing(env) {
+  if (!env.MUSIC_PASSWORD || !env.SESSION_KEY || env.SESSION_KEY.length < 32) return 'not-configured';
+  return env.MUSIC_PASSWORD.length < MIN_PASSWORD ? 'password-too-short' : '';
 }
 
 async function login(request, env) {
-  // Per visitor and for everyone together, so that changing address does not buy more guesses
+  // Per visitor and for everyone together. Cloudflare counts these per location and only roughly, so
+  // they slow guessing down; what makes it hopeless is a long password (MIN_PASSWORD).
   const ip = request.headers.get('CF-Connecting-IP') || 'unknown';
   const allowed = (await env.LOGIN_VISITOR.limit({ key: ip })).success && (await env.LOGIN_TOTAL.limit({ key: 'all' })).success;
   if (!allowed) return json({ error: 'wait' }, 429, { 'Retry-After': '60' });
@@ -96,6 +100,7 @@ async function listSongs(env) {
     const page = await env.MUSIC.list({ prefix: PREFIX, cursor, include: ['httpMetadata', 'customMetadata'] });
     for (const o of page.objects) {
       const id = o.key.slice(PREFIX.length);
+      if (!ID.test(id)) continue;
       songs.push({ id, name: fileName(o, id), size: o.size, type: (o.httpMetadata && o.httpMetadata.contentType) || 'audio/mpeg' });
     }
     cursor = page.truncated ? page.cursor : null;

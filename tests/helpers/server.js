@@ -27,7 +27,9 @@ function fakeEnv(songs, extra) {
   return { MUSIC: fakeBucket(songs), MUSIC_PASSWORD: 'una clave larga', SESSION_KEY: 'k'.repeat(48), LOGIN_VISITOR: limiter(6), LOGIN_TOTAL: limiter(40), ...extra };
 }
 async function answer(cloud, req, res) {
-  if (cloud.down || (cloud.cut && /songs\/./.test(req.url))) { req.socket.destroy(); return; } // no connection
+  if (cloud.down || (cloud.cut && /songs\/./.test(req.url)) || (cloud.noList && /songs$/.test(req.url))) { req.socket.destroy(); return; } // no connection
+  if (cloud.hang && /songs\/./.test(req.url)) return; // connected, but nothing arrives
+  if (cloud.broken) { res.writeHead(503, { 'Content-Type': 'text/html' }); res.end('<h1>Error 1105</h1>'); return; } // an error page of the host itself
   const chunks = [];
   for await (const c of req) chunks.push(c);
   const { default: worker } = await import('../../worker/index.mjs');

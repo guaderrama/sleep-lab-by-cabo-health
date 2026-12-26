@@ -41,6 +41,12 @@ test('the password opens a session kept in a cookie that pages cannot read', asy
   assert.match(out.headers.get('set-cookie'), /^sl_music=; .*Max-Age=0/);
 });
 
+test('a file stored under a name that is not a song id is not offered', async () => {
+  const env = fakeEnv({ ...songs, 'Mi Cancion Nueva.mp3': songs.integration, '': songs.integration });
+  const list = await (await call(env, '/api/music/songs', { headers: await session(env) })).json();
+  assert.deepEqual(list.songs.map((s) => s.id), ['integration']);
+});
+
 test('wrong passwords are refused and, after a few in a row, made to wait', async () => {
   const env = fakeEnv(songs);
   const tries = ['', 'una clave larg', 'una clave larga ', 'UNA CLAVE LARGA', { a: 1 }];
@@ -67,9 +73,9 @@ test('forged, altered or expired sessions are refused, and a new password closes
 });
 
 test('without a password set, or with a short one, it stays closed', async () => {
-  for (const extra of [{ MUSIC_PASSWORD: undefined }, { MUSIC_PASSWORD: 'corta' }, { SESSION_KEY: undefined }, { SESSION_KEY: 'corta' }]) {
+  for (const [extra, error] of [[{ MUSIC_PASSWORD: undefined }, 'not-configured'], [{ MUSIC_PASSWORD: 'trece-letras-' }, 'password-too-short'], [{ SESSION_KEY: undefined }, 'not-configured'], [{ SESSION_KEY: 'corta' }, 'not-configured']]) {
     const env = fakeEnv(songs, extra);
-    for (const res of [await call(env, '/api/music/songs'), await signIn(env, 'corta'), await signIn(env, 'undefined')]) assert.deepEqual([res.status, await res.json()], [503, { error: 'not-configured' }]);
+    for (const res of [await call(env, '/api/music/songs'), await signIn(env, 'trece-letras-'), await signIn(env, 'undefined')]) assert.deepEqual([res.status, await res.json()], [503, { error }]);
   }
 });
 

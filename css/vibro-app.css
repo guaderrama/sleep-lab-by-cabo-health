@@ -28,6 +28,9 @@
 .vb-error { margin: 8px 0 0; color: #fca5a5; font-weight: 600; }
 .vb-error:empty { display: none; }
 .vb-login .sl-btn-block { margin-top: 14px; }
+.vb-end { display: flex; flex-direction: column; align-items: flex-start; gap: 12px; }
+.vb-end:empty { display: none; }
+.vb-end .sl-btn { min-height: 44px; }
 .vb-own { border-top: 1px solid rgba(255, 255, 255, 0.09); padding-top: 14px; }
 
 /* Songs */
