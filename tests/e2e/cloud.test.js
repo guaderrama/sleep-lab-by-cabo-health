@@ -49,10 +49,13 @@ async function keep(page, id) {
   await until(page, (i) => window.VibroApp.getState().songs.some((s) => s.id === i), id);
 }
 // A real cut: refused in the browser, because the server never hears about what the browser had stored
-const SONG = '**/api/music/songs/*';
+const SONG = '**/api/music/songs/*', LIST = '**/api/music/songs';
+const noSongs = (page) => page.route(SONG, (r) => r.abort());
+const noList = (page) => page.route(LIST, (r) => r.abort());
 async function cutAt(page, second) {
-  await page.route(SONG, (r) => r.abort());
+  await noSongs(page);
   await page.evaluate((at) => { const a = window.testAudio; a.currentTime = at; a.dispatchEvent(new Event('error')); }, second);
+  await until(page, () => window.testAudio.error); // what was stored is gone too: now it is silent
 }
 const notice = (page) => page.evaluate(() => { const el = document.getElementById('sl-toast'); return el && el.classList.contains('on') ? el.textContent : ''; });
 async function enter(page, password = PASS) {
@@ -176,13 +179,12 @@ test('a pause while the connection is lost is respected', async (t) => {
 
 test('music turned off while the connection is lost does not start again by itself', async (t) => {
   for (const off of ['timer', 'phone asleep', 'lock screen', 'another sound']) {
-    const { page, cloud } = await open(t, { fast: true });
+    const { page } = await open(t, { fast: true });
     await enter(page); await cloudIs(page, 'open');
     await keep(page, 'vts-sleep-3');
     await page.click('#vb-after-next'); if (off !== 'phone asleep') await page.click('#vb-timer-15');
     await page.click('#vb-play-vts-sleep-2'); await playing(page, 'vts-sleep-2');
-    cloud.down = true;
-    await page.evaluate(() => { const a = window.testAudio; a.currentTime = 5; a.dispatchEvent(new Event('error')); });
+    await noList(page); await cutAt(page, 5);
     if (off === 'timer') { await page.evaluate(() => { window.testSkip = 16 * 60000; }); await toastSays(page, /Se cumplió el tiempo/); }
     if (off === 'phone asleep') await page.evaluate(() => { window.testSkip = 5 * 3600000; });
     if (off === 'lock screen') await page.evaluate(() => window.testButtons.pause());
@@ -192,6 +194,113 @@ test('music turned off while the connection is lost does not start again by itse
     assert.deepEqual([s.playing, s.id], [false, 'vts-sleep-2'], off);
     assert.doesNotMatch(await notice(page), /Intentando seguir/, off);
   }
+});
+
+test('after a short cut the night goes on, although nothing is kept on the phone', async (t) => {
+  const { page } = await open(t, { fast: true });
+  await enter(page); await cloudIs(page, 'open');
+  await page.click('#vb-after-next');
+  await page.click('#vb-play-vts-sleep-2'); await playing(page, 'vts-sleep-2');
+  await noList(page); // the list fails, the song arrives
+  await page.evaluate(() => { const a = window.testAudio; a.currentTime = 20; a.dispatchEvent(new Event('error')); });
+  await until(page, () => window.VibroApp.getState().cloud.state === 'offline' && window.VibroApp.getState().time > 20.1);
+  assert.equal(await page.locator('#vb-bar-next').isEnabled(), true);
+  await page.evaluate(() => { window.testAudio.currentTime = 39.5; });
+  await playing(page, 'vts-sleep-3');
+  await page.unroute(LIST);
+  await page.click('#vb-bar-prev'); await playing(page, 'vts-sleep-2');
+  await cloudIs(page, 'open'); // a song that plays proves the connection
+});
+
+test('a long cut is waited for, up to ten minutes', async (t) => {
+  const { page } = await open(t, { fast: true });
+  await enter(page); await cloudIs(page, 'open');
+  await page.click('#vb-play-weightless'); await playing(page, 'weightless');
+  await noList(page); await cutAt(page, 20);
+  await page.waitForTimeout(7000); // the four tries take 3.5 s here
+  assert.deepEqual([(await state(page)).id, /Intentando seguir/.test(await notice(page))], ['weightless', true]);
+  await page.unroute(SONG); await page.unroute(LIST);
+  await until(page, () => { const s = window.VibroApp.getState(); return s.playing && s.time > 20.1 && s.time < 26; });
+});
+
+test('a cut longer than that is not: the music stays ready, one tap away', async (t) => {
+  const { page } = await open(t, { fast: true });
+  await enter(page); await cloudIs(page, 'open');
+  await page.click('#vb-play-weightless'); await playing(page, 'weightless');
+  await noList(page); await cutAt(page, 20);
+  await page.evaluate(() => { window.testSkip = 11 * 60000; });
+  await toastSays(page, /no hay buena conexión/);
+  await page.unroute(SONG); await page.unroute(LIST);
+  await page.waitForTimeout(3000);
+  assert.deepEqual([(await state(page)).id, (await state(page)).playing], ['weightless', false], 'stopped, ready to go on with one tap');
+  await page.click('#vb-bar-toggle');
+  await until(page, () => { const s = window.VibroApp.getState(); return s.playing && s.time > 20.1 && s.time < 26; });
+});
+
+test('a phone that slept with a request pending does not start the music on waking', async (t) => {
+  const { page } = await open(t, { fast: true });
+  await enter(page); await cloudIs(page, 'open');
+  await page.click('#vb-play-weightless'); await playing(page, 'weightless');
+  let held; await page.route(SONG, (r) => { if (held) r.continue(); else held = r; }); // it hangs, without an error
+  await page.evaluate(() => { const a = window.testAudio; a.currentTime = 20; a.dispatchEvent(new Event('error')); });
+  while (!held) await page.waitForTimeout(50);
+  await page.evaluate(() => { window.testSkip = 5 * 3600000; });
+  await held.abort();
+  await page.waitForTimeout(3000);
+  const s = await state(page);
+  assert.deepEqual([s.id, s.playing], ['weightless', false]);
+});
+
+test('a kept song whose file is read again respects a pause, and its place', async (t) => {
+  const { page } = await open(t);
+  await enter(page); await cloudIs(page, 'open');
+  await keep(page, 'weightless');
+  await page.click('#vb-play-weightless'); await playing(page, 'weightless');
+  await page.evaluate(() => { // storage that takes a second and a half, like a phone waking up
+    const real = IDBDatabase.prototype.transaction;
+    IDBDatabase.prototype.transaction = function (...a) { const tx = real.apply(this, a); let done; Object.defineProperty(tx, 'oncomplete', { set(f) { done = f; } }); tx.addEventListener('complete', () => setTimeout(() => done && done(), 1500)); return tx; };
+    const a = window.testAudio; a.currentTime = 15; a.dispatchEvent(new Event('error'));
+  });
+  await page.evaluate(() => window.testButtons.pause());
+  await page.waitForTimeout(2200);
+  assert.equal((await state(page)).playing, false);
+  await page.click('#vb-bar-toggle'); await playing(page, 'weightless');
+  await page.evaluate(() => window.testAudio.dispatchEvent(new Event('error')));
+  await page.evaluate(() => new Promise((r) => window.testAudio.addEventListener('emptied', r, { once: true })));
+  await until(page, () => window.VibroApp.getState().playing && window.VibroApp.getState().time > 15);
+});
+
+test('after a cut it does what "when the song ends" says now', async (t) => {
+  const { page } = await open(t, { fast: true });
+  await enter(page); await cloudIs(page, 'open');
+  await keep(page, 'vts-sleep-3');
+  await page.click('#vb-after-next');
+  await page.click('#vb-play-vts-sleep-3'); await playing(page, 'vts-sleep-3');
+  await page.click('#vb-bar-prev'); await playing(page, 'vts-sleep-2');
+  await noList(page); await cutAt(page, 10);
+  await playing(page, 'vts-sleep-3'); // the kept one, although the last button was "previous"
+  await page.unroute(SONG); await page.unroute(LIST);
+  await page.click('#vb-play-vts-sleep-2'); await playing(page, 'vts-sleep-2'); await cloudIs(page, 'open');
+  await page.click('#vb-after-stop');
+  await noList(page); await cutAt(page, 10);
+  await page.waitForTimeout(3000);
+  assert.equal((await state(page)).id, 'vts-sleep-2');
+});
+
+test('a password that is too short is explained, and deleting copies tells the truth', async (t) => {
+  const { page, cloud, asked } = await open(t, { env: { MUSIC_PASSWORD: 'clave corta' } });
+  assert.match(await page.textContent('#vb-root'), /contraseña de la música es muy corta/);
+  cloud.env = fakeEnv(SONGS());
+  await page.reload({ waitUntil: 'load' }); await ready(page);
+  await enter(page); await cloudIs(page, 'open');
+  await keep(page, 'weightless'); await keep(page, 'vts-sleep-2');
+  await page.click('#vb-exit'); await cloudIs(page, 'locked');
+  await page.click('[data-vb="remove"][data-arg="weightless"]');
+  await until(page, () => window.VibroApp.getState().songs.length === 1);
+  assert.match(asked.pop(), /se pide la contraseña/);
+  await page.click('#vb-remove-all');
+  await until(page, () => window.VibroApp.getState().songs.length === 0);
+  assert.match(asked.pop(), /la canción guardada\? Para volver a oírla se pide la contraseña/);
 });
 
 test('an old retry does not touch a song that plays well again', async (t) => {
@@ -214,7 +323,6 @@ test('pause and play after the connection came back: it plays at once, at the sa
   await enter(page); await cloudIs(page, 'open');
   await page.click('#vb-play-weightless'); await playing(page, 'weightless');
   await cutAt(page, 20);
-  await until(page, () => window.testAudio.error); // a real failure this time
   await page.click('#vb-bar-toggle');
   await page.unroute(SONG);
   await page.waitForTimeout(500);

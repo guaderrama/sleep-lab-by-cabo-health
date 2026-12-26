@@ -19,7 +19,7 @@
   var PREFS_KEY = 'sleepLabVibro';
   var DB_NAME = 'sleepLabVibro';
   var FADE_SECONDS = 30;
-  var NEW_SESSION_MS = 10 * 60000; // after a pause this long, the timer starts over; after a cut this long, no more retries
+  var NEW_SESSION_MS = 10 * 60000; // after a pause this long, the timer starts over; after a silence this long, music does not come back by itself
   var API = '/api/music/';
   var CLOUD_KEY = 'sleepLabVibroNube';
   var RETRY_MS = [1000, 4000, 10000, 20000]; // waits before asking again for a song that was cut off
@@ -29,9 +29,9 @@
   var loaded = null;           // promise of the first read of the device storage
   var prefs = loadPrefs();
   var ui = { open: {}, busy: null, note: '', target: null, focus: null, toastTimer: null, waiting: false, drag: false };
-  var player = { id: null, url: null, left: null, last: 0, pausedAt: 0, dir: 0, retried: false, owner: false, cuts: 0, cutAt: 0, startAt: 0, retry: null, turn: 0 };
+  var player = { id: null, url: null, left: null, last: 0, pausedAt: 0, dir: 0, retried: false, owner: false, cuts: 0, cutAt: 0, startAt: 0, retry: null, turn: 0, heard: 0, at: 0 };
   // state: unknown | none (no server here) | locked | open | offline (there is one, but it cannot be reached)
-  var cloud = { state: 'unknown', songs: {}, here: false, checking: null, error: '', sending: false };
+  var cloud = { state: 'unknown', songs: {}, here: false, short: false, tries: 0, checking: null, error: '', sending: false };
   knownCloud();
 
   // =====================================================================
@@ -55,7 +55,7 @@
       'kept.count': '{n} guardadas en este teléfono ({s})', 'kept.count.1': '1 guardada en este teléfono ({s})',
       'keep': 'Guardar en este teléfono ({s})', 'keep.busy': 'Guardando «{t}» ({s})… Deja la pantalla prendida y la app abierta.', 'keep.done': 'Listo: «{t}» ya suena sin internet.', 'keep.hidden': 'No se pudo guardar «{t}»: se apagó la pantalla o saliste de la app. Inténtalo otra vez y déjala abierta.', 'keep.space': 'No se pudo guardar «{t}»: falta espacio en este teléfono o es modo privado.', 'keep.net': 'No se pudo guardar «{t}»: se cortó el internet. Inténtalo otra vez.',
       'exit': 'Salir y pedir la contraseña otra vez', 'exit.ask': '¿Salir? Para oír tu música por internet habrá que escribir otra vez la contraseña.', 'exit.kept': 'Las que guardaste en este teléfono seguirán sonando sin contraseña. Para borrarlas usa «Quitar todas de este teléfono».', 'exit.done': 'Listo. Para oírla por internet se pide la contraseña.', 'exit.fail': 'No se pudo salir: revisa tu internet e inténtalo otra vez.', 'phone': 'Agregar canciones desde este teléfono',
-      'net.wait': 'Se cortó el internet. Intentando seguir…', 'err.net': 'No se pudo tocar «{t}»: no hay buena conexión.', 'err.locked': 'Tu sesión terminó. Escribe otra vez la contraseña para seguir oyendo.', 'loading': 'Cargando…', 'here': 'en este teléfono', 'file.cloud': 'Guardada en este teléfono: {name} ({size})', 'remove.ask.cloud': '¿Quitar «{t}» de este teléfono? Podrás seguir oyéndola por internet.',
+      'net.wait': 'Se cortó el internet. Intentando seguir…', 'err.net': 'No se pudo tocar «{t}»: no hay buena conexión.', 'err.locked': 'Tu sesión terminó. Escribe otra vez la contraseña para seguir oyendo.', 'loading': 'Cargando…', 'here': 'en este teléfono', 'file.cloud': 'Guardada en este teléfono: {name} ({size})', 'remove.ask.cloud': '¿Quitar «{t}» de este teléfono?', 'again.open': 'Podrás seguir oyéndola por internet.', 'again.offline': 'Sin internet ya no podrás oírla.', 'again.offline.n': 'Sin internet ya no podrás oírlas.', 'again.locked': 'Para volver a oírla se pide la contraseña.', 'again.locked.n': 'Para volver a oírlas se pide la contraseña.', 'short': 'La contraseña de la música es muy corta: en Cloudflare, cámbiala por una de 14 letras o más.',
       'load': 'Cargar mis canciones', 'load.more': 'Cargar más', 'load.one': 'Cargar {t}',
       'busy': 'Guardando {i} de {n}… No cierres la app.', 'reading': 'Buscando tus canciones…',
       'how': 'Cómo cargarlas desde Dropbox',
@@ -108,7 +108,7 @@
       'kept.count': '{n} kept on this phone ({s})', 'kept.count.1': '1 kept on this phone ({s})',
       'keep': 'Keep on this phone ({s})', 'keep.busy': 'Saving "{t}" ({s})… Keep the screen on and the app open.', 'keep.done': 'Done: "{t}" now plays without internet.', 'keep.hidden': '"{t}" could not be saved: the screen turned off or you left the app. Try again and keep it open.', 'keep.space': '"{t}" could not be saved: not enough space on this phone, or private mode.', 'keep.net': '"{t}" could not be saved: the internet was cut off. Try again.',
       'exit': 'Sign out and ask for the password again', 'exit.ask': 'Sign out? To hear your music over the internet, the password will have to be typed again.', 'exit.kept': 'The songs you kept on this phone will still play without the password. To delete them, use "Remove all from this phone".', 'exit.done': 'Done. The password is needed to hear it over the internet.', 'exit.fail': 'It could not sign out: check your internet and try again.', 'phone': 'Add songs from this phone',
-      'net.wait': 'The internet was cut off. Trying to go on…', 'err.net': '"{t}" could not be played: the connection is not good.', 'err.locked': 'Your session ended. Type the password again to keep listening.', 'loading': 'Loading…', 'here': 'on this phone', 'file.cloud': 'Kept on this phone: {name} ({size})', 'remove.ask.cloud': 'Remove "{t}" from this phone? You can still hear it over the internet.',
+      'net.wait': 'The internet was cut off. Trying to go on…', 'err.net': '"{t}" could not be played: the connection is not good.', 'err.locked': 'Your session ended. Type the password again to keep listening.', 'loading': 'Loading…', 'here': 'on this phone', 'file.cloud': 'Kept on this phone: {name} ({size})', 'remove.ask.cloud': 'Remove "{t}" from this phone?', 'again.open': 'You can still hear it over the internet.', 'again.offline': 'Without internet you will not be able to hear it.', 'again.offline.n': 'Without internet you will not be able to hear them.', 'again.locked': 'The password is needed to hear it again.', 'again.locked.n': 'The password is needed to hear them again.', 'short': 'The music password is too short: in Cloudflare, change it to one with 14 characters or more.',
       'load': 'Load my songs', 'load.more': 'Load more', 'load.one': 'Load {t}',
       'busy': 'Saving {i} of {n}… Do not close the app.', 'reading': 'Looking for your songs…',
       'how': 'How to load them from Dropbox',
@@ -292,6 +292,8 @@
   function unreachable() {
     if (cloud.state === 'locked') return; // the password box stays, with whatever is typed in it
     setCloud(online() || cloud.here ? 'offline' : 'none');
+    // Never reached before: it may be a slow connection, or a host without collection. Look again in silence.
+    if (!cloud.here && cloud.tries++ < 3) setTimeout(function () { if (cloud.state === 'none') checkCloud(); }, 10000);
   }
   function checkCloud() {
     if (!cloud.checking) {
@@ -299,7 +301,10 @@
         if (isOurs(res)) {
           if (res.status === 401) return shut();
           if (res.ok) return res.json().then(function (d) { setCloud('open', d.songs); });
-          if (res.status === 503) return setCloud('none', []); // the owner has not set a password
+          if (res.status === 503) return res.json().then(function (d) { // the owner has not set a password, or a short one
+            cloud.short = d.error === 'password-too-short';
+            setCloud('none', []); render();
+          });
         } else if (res.ok || res.status === 404) return setCloud('none', []); // another host: it answers any address with the app's own page
         unreachable();
       }).catch(unreachable).then(function () { cloud.checking = null; });
@@ -308,6 +313,7 @@
   }
   function tryAgain() {
     toast(T('lock.wait'), true);
+    ensureLoaded();
     checkCloud().then(function () {
       if (cloud.state === 'locked') showLogin();
       toast(T(cloud.state === 'open' ? 'open.ok' : cloud.state === 'locked' ? cloud.error || 'lock' : 'lock.net'));
@@ -352,7 +358,7 @@
     }).then(function (blob) {
       if (blob.size !== from.size) throw new Error('net');
       var rec = { id: id, track: id, name: from.name, size: from.size, type: from.type, added: new Date().toISOString(), cloud: true };
-      return saveSong(rec, blob.slice(0, blob.size, from.type), []).then(function (kept) { rec.blob = kept; songs[id] = rec; return 'keep.done'; }, function () { return 'keep.space'; });
+      return saveSong(rec, blob.slice(0, blob.size, from.type), []).then(function (kept) { rec.blob = kept; songs[id] = rec; if (cloud.state === 'offline') checkCloud(); return 'keep.done'; }, function () { return 'keep.space'; });
     }).catch(function (e) { return e && e.message === 'locked' ? 'err.locked' : busy.hidden ? 'keep.hidden' : 'keep.net'; }).then(function (result) {
       ui.busy = null; ui.note = ''; render(); toast(T(result, { t: t.title }));
       if (awake) { awake.release().catch(function () {}); awake = null; }
@@ -443,9 +449,11 @@
     }
   }
 
+  // What is needed to hear a deleted copy again
+  function again(n) { return T('again.' + (cloud.state === 'open' || cloud.state === 'offline' ? cloud.state : 'locked') + (n > 1 ? '.n' : '')); }
   function removeAll() {
     var ids = Object.keys(songs), fromCloud = ids.filter(function (id) { return songs[id].cloud; }).length;
-    removeSongs(ids, Tn('remove.all.ask', ids.length) + (fromCloud ? ' ' + T('remove.all.online') : '') + (fromCloud < ids.length ? ' ' + T('remove.all.own') : ''));
+    removeSongs(ids, Tn('remove.all.ask', ids.length) + (fromCloud ? ' ' + (cloud.state === 'open' ? T('remove.all.online') : again(ids.length)) : '') + (fromCloud < ids.length ? ' ' + T('remove.all.own') : ''));
   }
   function removeSongs(ids, question) {
     if (!window.confirm(question)) return;
@@ -475,15 +483,17 @@
   function songArtist(id) { var t = V.byId(id); return t ? t.artist : ''; }
   function groupOf(id) { var t = V.byId(id); return t ? t.group : 'other'; }
   function otherIds() { return Object.keys(Object.assign({}, cloud.songs, songs)).filter(function (id) { return !V.byId(id); }).sort(function (a, b) { return songTitle(a).localeCompare(songTitle(b)); }); }
-  // What can follow the current song: without connection, only the ones kept on the phone
-  function queue() {
-    var g = groupOf(player.id), ids = g === 'other' ? otherIds() : V.inGroup(g).map(function (t) { return t.id; });
-    return ids.filter(function (id) { return id === player.id || songs[id] || (cloud.songs[id] && cloud.state !== 'offline'); });
+  // What comes before or after the current song. Without connection the ones kept on the phone go
+  // first; if there is none, the next one anyway: the connection may be back by now.
+  function neighbour(dir, keptOnly) {
+    var g = groupOf(player.id), ids = (g === 'other' ? otherIds() : V.inGroup(g).map(function (t) { return t.id; })).filter(available);
+    var kept = ids.filter(function (id) { return id === player.id || songs[id]; });
+    return ((keptOnly || cloud.state === 'offline') && V.neighbour(kept, player.id, dir)) || (keptOnly ? null : V.neighbour(ids, player.id, dir));
   }
   function isPlaying() { return player.id !== null && !audio.paused && !audio.ended; }
 
   function toggle(id) {
-    player.retried = false; player.dir = 0;
+    player.retried = false; player.dir = 0; player.heard = Date.now();
     if (player.id === id) { if (isPlaying()) pause(); else resume(); return; }
     var wasPlaying = isPlaying();
     open(id);
@@ -491,7 +501,7 @@
     resume();
   }
   // Everything up to audio.play() runs inside the tap: phones refuse to start sound later
-  function open(id) { stopRetry(); load(id); }
+  function open(id) { stopRetry(); player.heard = Date.now(); load(id); }
   function load(id) {
     var old = player.url;
     player.id = id; ui.drag = false; player.startAt = 0;
@@ -519,7 +529,7 @@
   }
   function pause() { stopRetry(); audio.pause(); paint(); }
   function step(dir) {
-    var id = V.neighbour(queue(), player.id, dir);
+    var id = neighbour(dir);
     if (!id) return false;
     player.dir = dir; player.retried = false;
     open(id); resume();
@@ -527,50 +537,63 @@
   }
   function fade() { audio.volume = canFade && player.left !== null ? Math.max(0, Math.min(1, player.left / FADE_SECONDS)) : 1; }
   function failed() {
-    var id = player.id, song = songs[id], at = audio.currentTime || 0;
+    var id = player.id, song = songs[id], turn = player.turn;
     if (id === null) return;
-    if (audio.paused) { player.startAt = at || player.startAt; return; } // nobody is listening: resume() will load it again
+    var at = player.startAt = audio.currentTime || player.startAt;
+    if (!wanted(turn)) return; // resume() will load it again
     if (!player.url) { cutOff(id, at); return; }
     if (song.session || player.retried) { giveUp(id); return; }
     // After hours in the background a phone can lose its handle to a file that is still well
     // stored: read it again once before saying that it does not play.
     player.retried = true;
     transaction('readonly', function (s, a) { return a.get(keyOf(id)); }).then(function (blob) {
-      if (player.id !== id) return;
+      if (!wanted(turn)) return;
       if (!blob) { giveUp(id); return; }
       song.blob = blob;
-      open(id);
-      if (at) audio.currentTime = at;
-      resume();
-    }, function () { if (player.id === id) giveUp(id); });
+      load(id); player.startAt = at; resume();
+    }, function () { if (wanted(turn)) giveUp(id); });
   }
+  // Asked every time the app is about to make sound after waiting for something: music that was turned
+  // off, or that went silent long ago with the phone asleep, must not start by itself.
+  function wanted(turn) {
+    tick(); // the wait counts for the timer, and may end it here
+    if (player.turn !== turn) return false; // turned off, closed or changed meanwhile
+    if (audio.paused) { stopRetry(); return false; } // the phone paused it (a call, headphones)
+    return !tooLong();
+  }
+  function tooLong() {
+    if (Date.now() - player.heard <= NEW_SESSION_MS) return false;
+    var online = !player.url, title = songTitle(player.id);
+    pause();
+    if (online) toast(T('err.net', { t: title }));
+    return true;
+  }
+  // After a song that was playing, what "when the song ends" says; after one that never started, the way we were going
+  function onward() { return audio.currentTime || player.startAt ? (prefs.after === 'next' ? 1 : 0) : player.dir; }
   function giveUp(id, why) {
+    var dir = onward();
     if (songs[id]) songs[id].failed = true;
-    if (!player.dir || !step(player.dir)) closePlayer(); // in a queue, one bad file does not end the night
+    if (!dir || !step(dir)) closePlayer(); // in a queue, one bad file does not end the night
     toast(T(why || 'err.play', { t: songTitle(id) }));
   }
   // A song from the cloud stopped arriving: wait a little longer each time and go on from the same point
   function cutOff(id, at) {
-    var turn = player.turn, since = Date.now();
-    at = at || player.startAt;
+    var turn = player.turn;
     if (at > player.cutAt + 5) player.cuts = 0; // it did advance since the last cut
-    player.cutAt = player.startAt = at;
-    if (at && !player.dir && prefs.after === 'next') player.dir = 1; // it was playing: the night goes on with another one
-    if (player.cuts >= RETRY_MS.length) { giveUp(id, 'err.net'); return; }
+    player.cutAt = at;
+    // Without connection the next song would not arrive either: wait for it, until tooLong()
+    var patient = cloud.state === 'offline' && (at || player.dir);
+    if (player.cuts >= RETRY_MS.length && !patient) { giveUp(id, 'err.net'); return; }
     if (player.cuts || cloud.state === 'offline') { toast(T('net.wait'), true); ui.waiting = true; }
     player.retry = setTimeout(function () {
       checkCloud().then(function () {
-        tick(); // the time spent waiting counts for the timer, and may end it here
-        if (player.turn !== turn) return; // ended, paused, closed or changed meanwhile
-        // The phone slept through the wait: music must not start when it is unlocked in the morning
-        if (Date.now() - since > NEW_SESSION_MS) { pause(); return; }
-        if (audio.paused) { stopRetry(); return; } // the phone itself paused it (a call, headphones)
+        if (!wanted(turn)) return;
         if (cloud.state === 'locked') { closePlayer(); toast(T('err.locked')); if (!at) showLogin(); return; }
         // Better a song kept on the phone than a long silence
-        if (cloud.state === 'offline' && player.cuts > 1 && player.dir && V.neighbour(queue(), id, player.dir)) { giveUp(id, 'err.net'); return; }
+        if (cloud.state === 'offline' && player.cuts > 1 && onward() && neighbour(onward(), true)) { giveUp(id, 'err.net'); return; }
         load(id); player.startAt = at; resume();
       });
-    }, RETRY_MS[player.cuts++]);
+    }, RETRY_MS[Math.min(player.cuts++, RETRY_MS.length - 1)]);
   }
   // Whatever the person (or the timer) does next cancels the pending retry, or it would start music on its own
   function stopRetry() {
@@ -590,8 +613,9 @@
   // The timer counts listening time only. It is checked with the audio's own events as well,
   // because phones slow down page timers while the screen is locked.
   function tick() {
-    var now = Date.now(), spent = (now - player.last) / 1000;
-    player.last = now;
+    var now = Date.now(), spent = (now - player.last) / 1000, moved = audio.currentTime - player.at;
+    player.last = now; player.at = audio.currentTime;
+    if (isPlaying() && moved > 0 && moved < spent + 2) player.heard = now; // it sounds; a jump to another point does not count
     if (isPlaying() && player.left !== null) {
       player.left -= spent;
       if (player.left <= 0) { player.left = null; stopRetry(); audio.pause(); audio.volume = 1; toast(T('timer.end')); }
@@ -606,7 +630,9 @@
   setInterval(function () { if (isPlaying()) tick(); }, 1000);
   audio.addEventListener('playing', function () {
     hideWaiting();
+    if (tooLong()) return; // it was stuck, and the phone went to sleep
     player.last = Date.now(); player.pausedAt = 0; paint();
+    if (!player.url && cloud.state === 'offline') checkCloud(); // a song that arrives proves there is connection
   });
   audio.addEventListener('pause', function () { if (audio.ended || !audio.paused) return; player.pausedAt = Date.now(); paint(); });
   audio.addEventListener('ended', function () {
@@ -668,7 +694,8 @@
     var locked = cloud.state === 'locked', any = ids.length || some, main = cloud.state === 'none' && !any;
     var out = '<section class="sl-card' + (any ? '' : ' sl-card-hero') + '"><h2 class="sl-h2">' + icon('folder-open') + ' ' + esc(T('mine')) + '</h2>';
     if (some || off) {
-      out += '<p class="sl-lead">' + esc(off ? Tn('offline.n', ids.length) : Tn('open', otherIds().length + V.TRACKS.filter(function (t) { return available(t.id); }).length)) + '</p>';
+      // "None kept" only if the phone's storage was really read
+      out += '<p class="sl-lead">' + esc(off ? (ids.length || (ui.ready && loaded) ? Tn('offline.n', ids.length) : ui.ready ? '' : T('reading')) : Tn('open', otherIds().length + V.TRACKS.filter(function (t) { return available(t.id); }).length)) + '</p>';
       out += off
         ? '<p>' + esc(T('offline')) + '</p><div class="sl-row"><button type="button" class="sl-btn sl-btn-ghost" id="vb-again" data-vb="again">' + icon('rotate-right') + ' ' + esc(T('offline.again')) + '</button></div>'
         : '<p class="sl-muted sl-small">' + esc(T('open.help')) + '</p>';
@@ -677,6 +704,7 @@
       out += '<p class="sl-lead">' + esc(T('mine.count', { n: n, total: V.TRACKS.length })) + (others ? ' ' + esc(Tn('mine.others', others)) : '') + '</p>' + (stored ? '<p class="sl-muted sl-small">' + esc(T('mine.size', { s: size })) + '</p>' : '');
     }
     if (locked) out += renderLogin() + '<p class="sl-muted sl-small vb-own">' + esc(T('lock.own')) + '</p>';
+    else if (main && cloud.short) out += '<p class="vb-error">' + esc(T('short')) + '</p>';
     else if (main) out += '<p class="sl-muted">' + esc(T('mine.why')) + '</p>';
     else if (cloud.state === 'unknown' && !any) out += '<p class="sl-muted">' + esc(T('reading')) + '</p>';
     var label = some ? 'phone' : ids.length ? 'load.more' : 'load';
@@ -786,7 +814,7 @@
     document.body.classList.toggle('vb-has-bar', player.id !== null);
     if (player.owner) navigator.mediaSession.playbackState = on ? 'playing' : 'paused';
     if (player.id === null) return;
-    var title = songTitle(player.id), q = queue(), prev = V.neighbour(q, player.id, -1), next = V.neighbour(q, player.id, 1);
+    var title = songTitle(player.id), prev = neighbour(-1), next = neighbour(1);
     if (player.owner) { setAction('previoustrack', !!prev); setAction('nexttrack', !!next); }
     bar.setAttribute('aria-label', T('title'));
     document.getElementById('vb-bar-name').textContent = title;
@@ -844,7 +872,7 @@
       case 'play': toggle(arg); break;
       case 'after': prefs.after = arg; savePrefs(); audio.loop = arg === 'repeat'; render(); break;
       case 'timer': prefs.timer = Number(arg); savePrefs(); player.left = player.id !== null && prefs.timer ? prefs.timer * 60 : null; player.last = Date.now(); audio.volume = 1; render(); break;
-      case 'remove': removeSongs([arg], T(songs[arg].cloud ? 'remove.ask.cloud' : 'remove.ask', { t: songTitle(arg) })); break;
+      case 'remove': removeSongs([arg], songs[arg].cloud ? T('remove.ask.cloud', { t: songTitle(arg) }) + ' ' + again(1) : T('remove.ask', { t: songTitle(arg) })); break;
       case 'keep': keepSong(arg); break;
       case 'show-pass': showPass(document.getElementById('vb-pass').type === 'password'); document.getElementById('vb-pass').focus(); break;
       case 'again': tryAgain(); break;
