@@ -4,19 +4,12 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const { chromium } = require('playwright');
 const { start } = require('../helpers/server');
+const wav = require('../helpers/wav');
 
 let server, browser;
 test.before(async () => { server = await start(); browser = await chromium.launch(); });
 test.after(async () => { await browser.close(); await server.close(); });
 
-// A quiet tone, so no recording is needed in the repository
-function wav(seconds, hz = 60) {
-  const rate = 8000, n = Math.round(rate * seconds), b = Buffer.alloc(44 + n * 2);
-  b.write('RIFF', 0); b.writeUInt32LE(36 + n * 2, 4); b.write('WAVEfmt ', 8); b.writeUInt32LE(16, 16); b.writeUInt16LE(1, 20); b.writeUInt16LE(1, 22);
-  b.writeUInt32LE(rate, 24); b.writeUInt32LE(rate * 2, 28); b.writeUInt16LE(2, 32); b.writeUInt16LE(16, 34); b.write('data', 36); b.writeUInt32LE(n * 2, 40);
-  for (let i = 0; i < n; i++) b.writeInt16LE(Math.round(3000 * Math.sin(2 * Math.PI * hz * i / rate)), 44 + i * 2);
-  return b;
-}
 const NASTY = 'Mi "><img src=x onerror=window.pwn=1> canción.wav';
 const song = (name, seconds = 30, hz) => ({ name, mimeType: '', buffer: wav(seconds, hz) });
 

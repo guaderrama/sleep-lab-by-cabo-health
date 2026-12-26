@@ -2,7 +2,7 @@
 // Enables offline functionality and caching
 
 // Bump on every deploy that changes cached files so clients drop stale copies
-const CACHE_NAME = 'sleeplab-v5';
+const CACHE_NAME = 'sleeplab-v6';
 const OFFLINE_URL = '/offline.html';
 
 // Files to cache immediately on install
@@ -94,6 +94,12 @@ self.addEventListener('fetch', (event) => {
 
   // Skip chrome-extension and other non-http(s) requests
   if (!url.protocol.startsWith('http')) {
+    return;
+  }
+
+  // The private songs and their password (worker/index.mjs) go straight to the network: never
+  // stored here, and the browser asks for audio in pieces by itself
+  if (url.origin === location.origin && url.pathname.startsWith('/api/')) {
     return;
   }
 

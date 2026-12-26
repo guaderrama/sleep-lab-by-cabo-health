@@ -21,6 +21,15 @@
 .vb-how summary { min-height: 44px; display: flex; align-items: center; text-decoration: underline; text-underline-offset: 3px; }
 .vb-how p { margin: 10px 0 0; }
 
+/* Password of the private collection */
+.vb-login { margin: 0 0 14px; }
+.vb-pass { display: flex; align-items: center; gap: 8px; }
+.vb-pass .sl-input { flex: 1 1 auto; min-width: 0; }
+.vb-error { margin: 8px 0 0; color: #fca5a5; font-weight: 600; }
+.vb-error:empty { display: none; }
+.vb-login .sl-btn-block { margin-top: 14px; }
+.vb-own { border-top: 1px solid rgba(255, 255, 255, 0.09); padding-top: 14px; }
+
 /* Songs */
 .vb-list { list-style: none; margin: 8px 0 0; padding: 0; }
 .vb-song { display: grid; grid-template-columns: 52px minmax(0, 1fr); gap: 12px; padding: 14px 0 6px; border-top: 1px solid rgba(255, 255, 255, 0.09); }

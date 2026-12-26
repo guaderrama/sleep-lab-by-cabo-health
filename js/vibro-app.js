@@ -1,7 +1,10 @@
 /*
- * SLEEP_LAB "Vibroacústica": the song list with notes, and a player for the songs people
- * already own. The app ships no recordings: files are chosen from the phone (Dropbox,
- * iCloud, downloads...) and kept only on this device, in IndexedDB. Nothing is uploaded.
+ * SLEEP_LAB "Vibroacústica": the song list with notes, and a player. The app ships no
+ * recordings. Songs come from two places:
+ *  - `songs`: files on this device. Chosen from the phone (Dropbox, iCloud, downloads...) or
+ *    kept here from the cloud, in IndexedDB. The app never uploads them.
+ *  - `cloud.songs`: the owner's private collection, behind a password (worker/index.mjs). Where
+ *    that server does not exist, the app works with the files on the device alone.
  * Catalogue and logic live in js/vibro-core.js; this file is only UI, storage and playback.
  */
 (function () {
@@ -17,12 +20,17 @@
   var DB_NAME = 'sleepLabVibro';
   var FADE_SECONDS = 30;
   var NEW_SESSION_MS = 10 * 60000; // after a pause this long, the timer starts over
+  var API = '/api/music/';
+  var CLOUD_KEY = 'sleepLabVibroNube';
+  var RETRY_MS = [1000, 4000, 10000, 20000]; // waits before asking again for a song that was cut off
 
   var songs = {};              // id -> { id, track, name, size, type, added, blob, session }
   var loaded = null;           // promise of the first read of the device storage
   var prefs = loadPrefs();
   var ui = { open: {}, busy: null, note: '', target: null, focus: null, toastTimer: null, drag: false };
-  var player = { id: null, url: null, left: null, last: 0, pausedAt: 0, dir: 0, retried: false, owner: false };
+  var player = { id: null, url: null, left: null, last: 0, pausedAt: 0, dir: 0, retried: false, owner: false, cuts: 0, cutAt: 0, startAt: 0 };
+  // state: unknown | none (no server here) | locked | open | offline (it was open; now it cannot be reached)
+  var cloud = { state: 'unknown', songs: knownCloud(), checking: null, error: '', sending: false };
 
   // =====================================================================
   // Text
@@ -37,6 +45,15 @@
       'mine': 'Tus canciones',
       'mine.why': 'Estas grabaciones son de sus autores, por eso la app no las trae incluidas. Si ya las tienes, cárgalas una vez: se guardan solo en este teléfono y nadie más las ve.',
       'mine.count': '{n} de {total} canciones cargadas', 'mine.others': 'y {n} más tuyas', 'mine.others.1': 'y 1 más tuya', 'mine.size': '{s} en este teléfono',
+      'lock': '¿Tienes la contraseña? Escríbela y las canciones salen listas para tocar.', 'lock.label': 'Contraseña de la música', 'lock.show': 'Ver', 'lock.hide': 'Ocultar', 'lock.enter': 'Entrar', 'lock.wait': 'Revisando…',
+      'lock.bad': 'Esa no es la contraseña. Revísala e inténtalo otra vez.', 'lock.many': 'Fueron muchos intentos seguidos. Espera un minuto y prueba otra vez.', 'lock.net': 'No pudimos conectar. Revisa tu internet e inténtalo otra vez.',
+      'lock.own': 'Si no la tienes, puedes cargar tus propios archivos. Se guardan solo en este teléfono y nadie más los ve.',
+      'open': '{n} canciones listas para tocar', 'open.1': '1 canción lista para tocar', 'open.help': 'Suenan por internet. Para que una no se corte en la noche, o para oírla sin internet, abre su «Saber más» y guárdala en este teléfono.', 'open.ok': 'Listo: ya puedes tocar tus canciones.',
+      'offline': 'No pudimos conectar con tu música. Por ahora suenan las que guardaste en este teléfono.', 'offline.again': 'Intentar otra vez',
+      'kept.count': '{n} guardadas en este teléfono ({s})', 'kept.count.1': '1 guardada en este teléfono ({s})',
+      'keep': 'Guardar en este teléfono ({s})', 'keep.busy': 'Guardando «{t}» ({s})… No cierres la app.', 'keep.done': 'Listo: «{t}» ya suena sin internet.', 'keep.space': 'No se pudo guardar «{t}»: falta espacio en este teléfono o es modo privado.', 'keep.net': 'No se pudo guardar «{t}»: se cortó el internet. Inténtalo otra vez.',
+      'exit': 'Cerrar mi música en este teléfono', 'exit.done': 'Listo. Para volver a oírla se pide la contraseña.', 'exit.fail': 'No se pudo cerrar: revisa tu internet e inténtalo otra vez.', 'phone': 'Agregar canciones desde este teléfono',
+      'net.wait': 'Se cortó el internet. Intentando seguir…', 'err.net': 'No se pudo tocar «{t}»: no hay buena conexión.', 'err.locked': 'Escribe otra vez la contraseña para seguir oyendo.', 'remove.ask.cloud': '¿Quitar «{t}» de este teléfono? Podrás seguir oyéndola por internet.',
       'load': 'Cargar mis canciones', 'load.more': 'Cargar más', 'load.one': 'Cargar {t}',
       'busy': 'Guardando {i} de {n}… No cierres la app.', 'reading': 'Buscando tus canciones…',
       'how': 'Cómo cargarlas desde Dropbox',
@@ -81,6 +98,15 @@
       'mine': 'Your songs',
       'mine.why': 'These recordings belong to their authors, so the app does not include them. If you already have them, load them once: they are kept only on this phone and nobody else sees them.',
       'mine.count': '{n} of {total} songs loaded', 'mine.others': 'plus {n} of your own', 'mine.others.1': 'plus 1 of your own', 'mine.size': '{s} on this phone',
+      'lock': 'Do you have the password? Type it and the songs are ready to play.', 'lock.label': 'Music password', 'lock.show': 'Show', 'lock.hide': 'Hide', 'lock.enter': 'Enter', 'lock.wait': 'Checking…',
+      'lock.bad': 'That is not the password. Check it and try again.', 'lock.many': 'Too many tries in a row. Wait a minute and try again.', 'lock.net': 'We could not connect. Check your internet and try again.',
+      'lock.own': 'If you do not have it, you can load your own files. They are kept only on this phone and nobody else sees them.',
+      'open': '{n} songs ready to play', 'open.1': '1 song ready to play', 'open.help': 'They play over the internet. So that one does not cut off at night, or to hear it without internet, open its "Learn more" and keep it on this phone.', 'open.ok': 'Done: you can play your songs now.',
+      'offline': 'We could not reach your music. For now, the songs you kept on this phone will play.', 'offline.again': 'Try again',
+      'kept.count': '{n} kept on this phone ({s})', 'kept.count.1': '1 kept on this phone ({s})',
+      'keep': 'Keep on this phone ({s})', 'keep.busy': 'Saving "{t}" ({s})… Do not close the app.', 'keep.done': 'Done: "{t}" now plays without internet.', 'keep.space': '"{t}" could not be saved: not enough space on this phone, or private mode.', 'keep.net': '"{t}" could not be saved: the internet was cut off. Try again.',
+      'exit': 'Close my music on this phone', 'exit.done': 'Done. The password is needed to hear it again.', 'exit.fail': 'It could not be closed: check your internet and try again.', 'phone': 'Add songs from this phone',
+      'net.wait': 'The internet was cut off. Trying to go on…', 'err.net': '"{t}" could not be played: the connection is not good.', 'err.locked': 'Type the password again to keep listening.', 'remove.ask.cloud': 'Remove "{t}" from this phone? You can still hear it over the internet.',
       'load': 'Load my songs', 'load.more': 'Load more', 'load.one': 'Load {t}',
       'busy': 'Saving {i} of {n}… Do not close the app.', 'reading': 'Looking for your songs…',
       'how': 'How to load them from Dropbox',
@@ -124,7 +150,7 @@
     return vars ? s.replace(/\{(\w+)\}/g, function (m, k) { return vars[k] != null ? vars[k] : m; }) : s;
   }
   // "1 cargada" / "3 cargadas": uses the ".1" (or ".0") text when there is one
-  function Tn(key, n) { return T(STR.es[key + '.' + n] ? key + '.' + n : key, { n: n }); }
+  function Tn(key, n, vars) { return T(STR.es[key + '.' + n] ? key + '.' + n : key, Object.assign({ n: n }, vars)); }
   function esc(s) {
     return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
       return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
@@ -230,6 +256,81 @@
   }
 
   // =====================================================================
+  // The owner's private collection
+  // =====================================================================
+  // The last list seen, so that a visit without connection does not look like an empty app
+  function knownCloud() {
+    var out = {};
+    try { (JSON.parse(localStorage.getItem(CLOUD_KEY)) || []).forEach(function (s) { if (s && s.id && s.size > 0) out[s.id] = s; }); } catch (e) { /* none */ }
+    return out;
+  }
+  function setCloud(state, list) {
+    var before = cloud.state + Object.keys(cloud.songs).join();
+    cloud.state = state;
+    if (list) {
+      cloud.songs = {};
+      list.forEach(function (s) { cloud.songs[s.id] = { id: s.id, name: s.name, size: s.size, type: s.type }; });
+      try { if (list.length) localStorage.setItem(CLOUD_KEY, JSON.stringify(list)); else localStorage.removeItem(CLOUD_KEY); } catch (e) { /* only this visit */ }
+    }
+    if (state !== 'locked') cloud.error = '';
+    if (before !== cloud.state + Object.keys(cloud.songs).join()) render();
+  }
+  function ask(path, options) { return fetch(API + path, Object.assign({ credentials: 'same-origin', cache: 'no-store' }, options)); }
+  function isOurs(res) { return /json/.test(res.headers.get('content-type') || ''); }
+  function unreachable() { if (Object.keys(cloud.songs).length) setCloud('offline'); else setCloud('none'); }
+  function checkCloud() {
+    if (!cloud.checking) {
+      cloud.checking = ask('songs').then(function (res) {
+        if (res.status === 401 && isOurs(res)) return setCloud('locked', []);
+        if (res.ok && isOurs(res)) return res.json().then(function (d) { setCloud('open', d.songs); });
+        // Another host answers any address with the app's own page: there is no collection there
+        if (res.ok || res.status === 503 || res.status === 404) return setCloud('none', []);
+        unreachable();
+      }).catch(unreachable).then(function () { cloud.checking = null; });
+    }
+    return cloud.checking;
+  }
+  function login() {
+    var input = document.getElementById('vb-pass');
+    if (!input || !input.value || cloud.sending) return;
+    cloud.sending = true; cloud.error = ''; render();
+    ask('session', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ password: input.value }) })
+      .then(function (res) { return res.ok && isOurs(res) ? '' : res.status === 401 ? 'lock.bad' : res.status === 429 ? 'lock.many' : 'lock.net'; }, function () { return 'lock.net'; })
+      .then(function (error) {
+        cloud.sending = false; cloud.error = error;
+        if (error) { render(); var again = document.getElementById('vb-pass'); if (again) { again.focus(); again.select(); } return; }
+        return checkCloud().then(function () {
+          if (cloud.state === 'open') { toast(T('open.ok')); return; }
+          cloud.error = 'lock.net'; render();
+        });
+      });
+  }
+  function logout() {
+    ask('session', { method: 'DELETE' }).then(function (res) { if (!res.ok) throw new Error('exit'); }).then(function () {
+      if (player.id !== null && !player.url) closePlayer();
+      setCloud('locked', []); toast(T('exit.done'));
+    }).catch(function () { toast(T('exit.fail')); });
+  }
+  // A copy on the phone, to hear the song without internet
+  function keepSong(id) {
+    var from = cloud.songs[id], t = V.byId(id);
+    if (ui.busy || !from || !t || songs[id]) return;
+    ui.busy = { keep: id }; ui.note = ''; ui.focus = 'vb-more-' + id; render(); paintStatus();
+    try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(function () {}); } catch (e) { /* optional */ }
+    ask('songs/' + id).then(function (res) {
+      if (res.status === 401) { setCloud('locked', []); throw new Error('locked'); }
+      if (!res.ok) throw new Error('net');
+      return res.blob();
+    }).then(function (blob) {
+      if (blob.size !== from.size) throw new Error('net');
+      var rec = { id: id, track: id, name: from.name, size: from.size, type: from.type, added: new Date().toISOString() };
+      return saveSong(rec, blob.slice(0, blob.size, from.type), []).then(function (kept) { rec.blob = kept; songs[id] = rec; return 'keep.done'; }, function () { return 'keep.space'; });
+    }).catch(function (e) { return e && e.message === 'locked' ? 'err.locked' : 'keep.net'; }).then(function (result) {
+      ui.busy = null; ui.note = ''; render(); toast(T(result, { t: t.title })); focusOn(ui.focus);
+    });
+  }
+
+  // =====================================================================
   // Loading the person's own files
   // =====================================================================
   function isApplePhone() { return /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1); }
@@ -325,18 +426,19 @@
   var canFade = audio.volume === 0.5;
   audio.volume = 1;
 
-  function songTitle(id) { var t = V.byId(id); return t ? t.title : V.prettyName((songs[id] || {}).name); }
+  function available(id) { return songs[id] || cloud.songs[id]; } // the copy on the phone goes first
+  function songTitle(id) { var t = V.byId(id); return t ? t.title : V.prettyName((available(id) || {}).name); }
   function songArtist(id) { var t = V.byId(id); return t ? t.artist : ''; }
   function groupOf(id) { var t = V.byId(id); return t ? t.group : 'other'; }
-  function otherIds() { return Object.keys(songs).filter(function (id) { return !songs[id].track; }).sort(function (a, b) { return songTitle(a).localeCompare(songTitle(b)); }); }
+  function otherIds() { return Object.keys(Object.assign({}, cloud.songs, songs)).filter(function (id) { return !V.byId(id); }).sort(function (a, b) { return songTitle(a).localeCompare(songTitle(b)); }); }
   function queue() {
     var g = groupOf(player.id);
-    return g === 'other' ? otherIds() : V.inGroup(g).map(function (t) { return t.id; }).filter(function (id) { return songs[id]; });
+    return g === 'other' ? otherIds() : V.inGroup(g).map(function (t) { return t.id; }).filter(available);
   }
   function isPlaying() { return player.id !== null && !audio.paused && !audio.ended; }
 
   function toggle(id) {
-    player.retried = false; player.dir = 0;
+    player.retried = false; player.dir = 0; player.cuts = 0;
     if (player.id === id) { if (isPlaying()) pause(); else resume(); return; }
     var wasPlaying = isPlaying();
     open(id);
@@ -346,9 +448,9 @@
   // Everything up to audio.play() runs inside the tap: phones refuse to start sound later
   function open(id) {
     var old = player.url;
-    player.id = id; ui.drag = false;
-    player.url = URL.createObjectURL(songs[id].blob);
-    audio.src = player.url;
+    player.id = id; ui.drag = false; player.startAt = 0;
+    player.url = songs[id] ? URL.createObjectURL(songs[id].blob) : null; // null: it comes from the cloud
+    audio.src = player.url || API + 'songs/' + id;
     if (old) URL.revokeObjectURL(old);
   }
   function resume() {
@@ -369,7 +471,7 @@
   function step(dir) {
     var id = V.neighbour(queue(), player.id, dir);
     if (!id) return false;
-    player.dir = dir; player.retried = false;
+    player.dir = dir; player.retried = false; player.cuts = 0; player.cutAt = 0;
     open(id); resume();
     return true;
   }
@@ -377,6 +479,7 @@
   function failed() {
     var id = player.id, song = songs[id], at = audio.currentTime || 0;
     if (id === null) return;
+    if (!player.url) { cutOff(id, at); return; }
     if (song.session || player.retried) { giveUp(id); return; }
     // After hours in the background a phone can lose its handle to a file that is still well
     // stored: read it again once before saying that it does not play.
@@ -390,14 +493,32 @@
       resume();
     }, function () { if (player.id === id) giveUp(id); });
   }
-  function giveUp(id) {
-    songs[id].failed = true;
+  function giveUp(id, why) {
+    if (songs[id]) songs[id].failed = true;
     if (!player.dir || !step(player.dir)) closePlayer(); // in a queue, one bad file does not end the night
-    toast(T('err.play', { t: songTitle(id) }));
+    toast(T(why || 'err.play', { t: songTitle(id) }));
+  }
+  // A song from the cloud stopped arriving: wait a little longer each time and go on from the same point
+  function cutOff(id, at) {
+    at = at || player.startAt;
+    if (at > player.cutAt + 5) player.cuts = 0; // it did advance since the last cut
+    player.cutAt = at;
+    if (player.cuts >= RETRY_MS.length) { giveUp(id, 'err.net'); return; }
+    if (player.cuts) toast(T('net.wait'), true);
+    setTimeout(function () {
+      if (player.id !== id || player.url) return;
+      checkCloud().then(function () {
+        if (player.id !== id || player.url) return;
+        if (cloud.state === 'locked') { closePlayer(); toast(T('err.locked')); return; }
+        var wanted = !audio.paused; // the person may have paused while waiting
+        open(id); player.startAt = at;
+        if (wanted) resume();
+      });
+    }, RETRY_MS[player.cuts++]);
   }
   function closePlayer() {
     releaseMediaSession();
-    player.id = null; player.left = null; player.pausedAt = 0; ui.drag = false;
+    player.id = null; player.left = null; player.pausedAt = 0; player.cuts = 0; player.cutAt = 0; player.startAt = 0; ui.drag = false;
     audio.pause();
     audio.removeAttribute('src'); audio.load();
     if (player.url) { URL.revokeObjectURL(player.url); player.url = null; }
@@ -418,8 +539,12 @@
   }
   audio.addEventListener('timeupdate', tick);
   audio.addEventListener('durationchange', paintTime);
+  audio.addEventListener('loadedmetadata', function () { if (player.startAt) { audio.currentTime = player.startAt; player.startAt = 0; } });
   setInterval(function () { if (isPlaying()) tick(); }, 1000);
-  audio.addEventListener('playing', function () { player.last = Date.now(); player.pausedAt = 0; paint(); });
+  audio.addEventListener('playing', function () {
+    if (player.cuts) { var el = document.getElementById('sl-toast'); if (el) el.classList.remove('on'); }
+    player.last = Date.now(); player.pausedAt = 0; paint();
+  });
   audio.addEventListener('pause', function () { if (audio.ended || !audio.paused) return; player.pausedAt = Date.now(); paint(); });
   audio.addEventListener('ended', function () {
     if (prefs.after === 'next' && step(1)) return;
@@ -466,27 +591,50 @@
   }
   function link(url, label, cls) { return '<a class="' + (cls || '') + '" href="' + esc(url) + '" target="_blank" rel="noopener">' + esc(label) + ' ' + icon('arrow-up-right-from-square') + '</a>'; }
 
+  function renderLogin() {
+    var out = '<p>' + esc(T('lock')) + '</p><form id="vb-login" class="vb-login" novalidate><input type="text" name="username" autocomplete="username" value="SLEEP_LAB" hidden>' +
+      '<label class="sl-label" for="vb-pass">' + esc(T('lock.label')) + '</label><div class="vb-pass"><input class="sl-input" type="password" id="vb-pass" name="password" autocomplete="current-password" autocapitalize="none" autocorrect="off" spellcheck="false"' + (cloud.error ? ' aria-invalid="true" aria-describedby="vb-login-error"' : '') + '>' +
+      '<button type="button" class="sl-btn sl-btn-small sl-btn-quiet" id="vb-pass-show" data-vb="show-pass" aria-pressed="false">' + esc(T('lock.show')) + '</button></div>' +
+      '<p class="vb-error" id="vb-login-error" role="alert">' + (cloud.error ? esc(T(cloud.error)) : '') + '</p>' +
+      '<button type="submit" class="sl-btn sl-btn-primary sl-btn-block" id="vb-enter"' + (cloud.sending ? ' disabled' : '') + '>' + icon('lock-open') + ' ' + esc(T(cloud.sending ? 'lock.wait' : 'lock.enter')) + '</button></form>';
+    return out;
+  }
   function renderMine() {
-    var ids = Object.keys(songs), others = otherIds().length, n = ids.length - others;
-    var size = ids.reduce(function (sum, id) { return sum + (songs[id].session ? 0 : songs[id].size); }, 0);
-    var out = '<section class="sl-card' + (ids.length ? '' : ' sl-card-hero') + '"><h2 class="sl-h2">' + icon('folder-open') + ' ' + esc(T('mine')) + '</h2>';
-    out += ids.length
-      ? '<p class="sl-lead">' + esc(T('mine.count', { n: n, total: V.TRACKS.length })) + (others ? ' ' + esc(Tn('mine.others', others)) : '') + '</p>' + (size ? '<p class="sl-muted sl-small">' + esc(T('mine.size', { s: V.fmtSize(size) })) + '</p>' : '')
-      : '<p class="sl-muted">' + esc(T('mine.why')) + '</p>';
-    out += '<div class="sl-row"><button type="button" class="sl-btn ' + (ids.length ? 'sl-btn-ghost' : 'sl-btn-primary sl-btn-block') + '" id="vb-load" data-vb="load"' + (ui.busy ? ' disabled' : '') + '>' + icon('plus') + ' ' + esc(T(ids.length ? 'load.more' : 'load')) + '</button></div>';
+    var ids = Object.keys(songs), online = Object.keys(cloud.songs).length, others = ids.filter(function (id) { return !V.byId(id); }).length, n = ids.length - others;
+    var size = V.fmtSize(ids.reduce(function (sum, id) { return sum + (songs[id].session ? 0 : songs[id].size); }, 0)), stored = ids.filter(function (id) { return !songs[id].session; }).length;
+    var locked = cloud.state === 'locked', any = ids.length || online, main = !any && !locked;
+    var out = '<section class="sl-card' + (ids.length || online ? '' : ' sl-card-hero') + '"><h2 class="sl-h2">' + icon('folder-open') + ' ' + esc(T('mine')) + '</h2>';
+    if (online) {
+      out += '<p class="sl-lead">' + esc(Tn('open', otherIds().length + V.TRACKS.filter(function (t) { return available(t.id); }).length)) + '</p>';
+      out += cloud.state === 'offline'
+        ? '<p>' + esc(T('offline')) + '</p><div class="sl-row"><button type="button" class="sl-btn sl-btn-ghost" id="vb-again" data-vb="again">' + icon('rotate-right') + ' ' + esc(T('offline.again')) + '</button></div>'
+        : '<p class="sl-muted sl-small">' + esc(T('open.help')) + '</p>';
+      if (stored) out += '<p class="sl-muted sl-small" id="vb-kept">' + esc(Tn('kept.count', stored, { s: size })) + '</p>';
+    } else if (ids.length) {
+      out += '<p class="sl-lead">' + esc(T('mine.count', { n: n, total: V.TRACKS.length })) + (others ? ' ' + esc(Tn('mine.others', others)) : '') + '</p>' + (stored ? '<p class="sl-muted sl-small">' + esc(T('mine.size', { s: size })) + '</p>' : '');
+    }
+    if (locked) out += renderLogin() + '<p class="sl-muted sl-small vb-own">' + esc(T('lock.own')) + '</p>';
+    else if (main) out += '<p class="sl-muted">' + esc(T('mine.why')) + '</p>';
+    var label = online ? 'phone' : ids.length ? 'load.more' : 'load';
+    var load = '<div class="sl-row"><button type="button" class="sl-btn ' + (main ? 'sl-btn-primary sl-btn-block' : 'sl-btn-ghost') + '" id="vb-load" data-vb="load"' + (ui.busy ? ' disabled' : '') + '>' + icon('plus') + ' ' + esc(T(label)) + '</button></div>';
+    if (!online) out += load;
     out += '<p class="vb-status" id="vb-status">' + esc(statusText()) + '</p>';
-    if (ids.length) {
+    if (any) {
       out += '<p class="sl-label" id="vb-after-l">' + esc(T('after')) + '</p><div role="group" aria-labelledby="vb-after-l">' + chips('after', prefs.after, [['stop', T('after.stop')], ['next', T('after.next')], ['repeat', T('after.repeat')]]) + '</div>' +
         '<p class="sl-label" id="vb-timer-l">' + esc(T('timer')) + '</p><div role="group" aria-labelledby="vb-timer-l">' + chips('timer', prefs.timer, [0, 15, 30, 60].map(function (m) { return [m, m ? T('timer.n', { n: m }) : T('timer.0')]; })) + '</div>' +
         '<p class="sl-muted sl-small">' + esc(T('timer.help')) + '</p>';
     }
-    out += '<details class="sl-details vb-how" data-key="how"' + (ui.open.how ? ' open' : '') + '><summary class="sl-label" id="vb-how">' + esc(T('how')) + '</summary><ol class="sl-list">' +
-      [1, 2, 3].map(function (i) { return '<li>' + esc(T('how.' + i, { b: T(ids.length ? 'load.more' : 'load') })) + '</li>'; }).join('') + '</ol><p class="sl-muted sl-small">' + esc(T('how.one')) + '</p><p class="sl-muted sl-small">' + esc(T('how.ios')) + '</p>' +
+    out += '<details class="sl-details vb-how" data-key="how"' + (ui.open.how ? ' open' : '') + '><summary class="sl-label" id="vb-how">' + esc(T(online ? 'phone' : 'how')) + '</summary>' + (online ? load : '') + '<ol class="sl-list">' +
+      [1, 2, 3].map(function (i) { return '<li>' + esc(T('how.' + i, { b: T(label) })) + '</li>'; }).join('') + '</ol><p class="sl-muted sl-small">' + esc(T('how.one')) + '</p><p class="sl-muted sl-small">' + esc(T('how.ios')) + '</p>' +
       '</details>';
     if (ids.length) out += '<button type="button" class="sl-btn sl-btn-small sl-btn-quiet" id="vb-remove-all" data-vb="remove-all">' + icon('trash') + ' ' + esc(T('remove.all')) + '</button>';
+    if (online && cloud.state === 'open') out += '<button type="button" class="sl-btn sl-btn-small sl-btn-quiet" id="vb-exit" data-vb="exit">' + icon('lock') + ' ' + esc(T('exit')) + '</button>';
     return out + '</section>';
   }
-  function statusText() { return ui.busy ? (ui.busy.i ? T('busy', { i: ui.busy.i, n: ui.busy.n }) : T('reading')) : ui.note; }
+  function statusText() {
+    if (ui.busy && ui.busy.keep) return T('keep.busy', { t: songTitle(ui.busy.keep), s: V.fmtSize(cloud.songs[ui.busy.keep] ? cloud.songs[ui.busy.keep].size : 0) });
+    return ui.busy ? (ui.busy.i ? T('busy', { i: ui.busy.i, n: ui.busy.n }) : T('reading')) : ui.note;
+  }
   // The card can be far up the page from the song being loaded, so the message is also shown in the toast
   function paintStatus() { var el = document.getElementById('vb-status'); if (el) el.textContent = statusText(); toast(statusText(), true); }
   function focusOn(id) {
@@ -495,21 +643,22 @@
   }
 
   function renderSong(id) {
-    var t = V.byId(id), song = songs[id], title = songTitle(id), on = player.id === id, text = t && t[lang()], src = t && V.sourceFor(id);
-    var meta = t ? [t.artist, t.time, t.hz, t.headphones ? T('headphones') : null] : [V.fmtSize(song.size)];
+    var t = V.byId(id), song = songs[id], remote = cloud.songs[id], title = songTitle(id), on = player.id === id, text = t && t[lang()], src = t && V.sourceFor(id);
+    var meta = t ? [t.artist, t.time, t.hz, t.headphones ? T('headphones') : null] : [V.fmtSize((song || remote).size)];
     if (song && song.session) meta.push(T('session'));
     var out = '<li class="vb-song' + (on ? ' vb-on' : '') + '" data-id="' + esc(id) + '">';
-    out += song
+    out += song || remote
       ? '<button type="button" class="vb-play" id="vb-play-' + esc(id) + '" data-vb="play" data-arg="' + esc(id) + '"></button>'
       : '<button type="button" class="vb-play vb-add" id="vb-play-' + esc(id) + '" data-vb="load-one" data-arg="' + esc(id) + '" aria-label="' + esc(T('load.one', { t: title })) + '"' + (ui.busy ? ' disabled' : '') + '>' + icon('plus') + '</button>';
     out += '<div class="vb-main"><h3 class="vb-title">' + esc(title) + (t && t.vibro ? ' ' + mark() : '') + '</h3><p class="vb-meta">' + esc(meta.filter(Boolean).join(' · ')) + '</p>';
     if (t && t.silent) out += '<p class="vb-meta vb-silent">' + icon('volume-xmark') + ' ' + esc(T('silent')) + '</p>';
-    if (t && !song) out += link(t.link.url, T(t.link.kind), 'vb-link');
+    if (t && !song && !remote) out += link(t.link.url, T(t.link.kind), 'vb-link');
     out += '<details class="sl-details vb-more" data-key="' + esc(id) + '"' + (ui.open[id] ? ' open' : '') + '><summary id="vb-more-' + esc(id) + '">' + esc(T('more')) + '<span class="vb-sr"> – ' + esc(title) + '</span></summary>';
     if (t) out += '<dl class="vb-info">' + ['what', 'use', 'feel', 'proof'].map(function (k) { return '<dt>' + esc(T('k.' + k)) + '</dt><dd>' + esc(text[k]) + '</dd>'; }).join('') + '</dl>';
     if (src) out += '<p>' + link(src.url, T('study', src)) + '</p>';
-    if (t && song) out += '<p>' + link(t.link.url, T(t.link.kind)) + '</p>';
+    if (t && (song || remote)) out += '<p>' + link(t.link.url, T(t.link.kind)) + '</p>';
     if (song) out += '<p class="sl-muted sl-small vb-file-name">' + esc(T('file', { name: song.name, size: V.fmtSize(song.size) })) + '</p><button type="button" class="sl-btn sl-btn-small sl-btn-quiet" id="vb-remove-' + esc(id) + '" data-vb="remove" data-arg="' + esc(id) + '">' + icon('trash') + ' ' + esc(T('remove')) + '</button>';
+    else if (t && remote) out += '<button type="button" class="sl-btn sl-btn-small sl-btn-ghost" id="vb-keep-' + esc(id) + '" data-vb="keep" data-arg="' + esc(id) + '"' + (ui.busy ? ' disabled' : '') + '>' + icon('download') + ' ' + esc(T('keep', { s: V.fmtSize(remote.size) })) + '</button>';
     return out + '</details></div></li>';
   }
   // The album name goes once, above its first song
@@ -522,7 +671,8 @@
   function topOf(id) { var el = id && document.getElementById(id); return el && el.offsetParent ? el.getBoundingClientRect().top : null; }
   function render() {
     var active = document.activeElement, focusId = active && root.contains(active) ? active.id : null, others = otherIds();
-    var row = focusId || (ui.target && 'vb-play-' + ui.target), before = topOf(row);
+    var row = focusId || (ui.target && 'vb-play-' + ui.target), before = topOf(row), typed = document.getElementById('vb-pass');
+    typed = typed && { value: typed.value, type: typed.type };
     root.innerHTML = '<header class="sl-head"><h1 class="sl-h1">' + icon('wave-square') + ' ' + esc(T('title')) + '</h1><p class="sl-muted">' + esc(T('subtitle')) + '</p></header>' +
       '<div class="vb-legend"><p>' + mark() + ' ' + esc(T('legend')) + '</p><p class="sl-muted sl-small">' + esc(T('legend.more')) + '</p></div>' +
       renderMine() +
@@ -530,6 +680,8 @@
       (others.length ? renderGroup('other', others) : '') +
       '<section class="sl-card"><h2 class="sl-h2">' + icon('triangle-exclamation') + ' ' + esc(T('care')) + '</h2><ul class="sl-ev-list">' + [1, 2, 3].map(function (i) { return '<li>' + esc(T('care.' + i)) + '</li>'; }).join('') + '</ul></section>' +
       '<p class="sl-disclaimer">' + esc(T('foot')) + '</p>';
+    var pass = document.getElementById('vb-pass');
+    if (pass && typed) { pass.value = typed.value; showPass(typed.type === 'text'); }
     if (focusId) { var el = document.getElementById(focusId); if (el) el.focus({ preventScroll: true }); }
     // Cards above can change height: keep the row in use under the finger
     var after = topOf(row);
@@ -537,6 +689,11 @@
     if (homeCta) homeCta.setAttribute('aria-label', T('title'));
     if (homeCta) homeCta.innerHTML = '<div class="sl-home"><div class="vb-home"><h2 class="sl-h2">' + icon('wave-square') + ' ' + esc(T('title')) + '</h2><p>' + esc(T('home.text', { n: V.TRACKS.length })) + '</p><button type="button" class="sl-btn sl-btn-ghost" data-vb="view">' + esc(T('home.btn')) + '</button></div></div>';
     paint();
+  }
+
+  function showPass(on) {
+    var pass = document.getElementById('vb-pass'), b = document.getElementById('vb-pass-show');
+    pass.type = on ? 'text' : 'password'; b.textContent = T(on ? 'lock.hide' : 'lock.show'); b.setAttribute('aria-pressed', on);
   }
 
   // Player bar, always the same element, above the navigation
@@ -620,7 +777,11 @@
       case 'play': toggle(arg); break;
       case 'after': prefs.after = arg; savePrefs(); audio.loop = arg === 'repeat'; render(); break;
       case 'timer': prefs.timer = Number(arg); savePrefs(); player.left = player.id !== null && prefs.timer ? prefs.timer * 60 : null; player.last = Date.now(); audio.volume = 1; render(); break;
-      case 'remove': removeSongs([arg], T('remove.ask', { t: songTitle(arg) })); break;
+      case 'remove': removeSongs([arg], T(cloud.songs[arg] ? 'remove.ask.cloud' : 'remove.ask', { t: songTitle(arg) })); break;
+      case 'keep': keepSong(arg); break;
+      case 'show-pass': showPass(document.getElementById('vb-pass').type === 'password'); document.getElementById('vb-pass').focus(); break;
+      case 'again': checkCloud(); break;
+      case 'exit': logout(); break;
       case 'remove-all': removeSongs(Object.keys(songs), T('remove.all.ask')); break;
       case 'bar-toggle': toggle(player.id); break;
       case 'bar-prev': step(-1); break;
@@ -628,10 +789,13 @@
       case 'bar-close': arg = player.id; closePlayer(); if (document.activeElement) document.activeElement.blur(); focusOn('vb-play-' + arg); break;
     }
   });
+  root.addEventListener('submit', function (ev) { if (ev.target.id === 'vb-login') { ev.preventDefault(); login(); } });
+  window.addEventListener('online', function () { if (cloud.state === 'offline') checkCloud(); });
   // Remember which notes are open, so a repaint does not close them
   root.addEventListener('toggle', function (ev) { var k = ev.target.dataset && ev.target.dataset.key; if (k) ui.open[k] = ev.target.open; }, true);
   document.addEventListener('sleeplab:langchange', render);
-  document.addEventListener('sleeplab:viewchange', function (ev) { if (ev.detail && ev.detail.view === 'vibro') ensureLoaded(); });
+  document.addEventListener('sleeplab:viewchange', function (ev) { if (ev.detail && ev.detail.view === 'vibro') enter(); });
+  function enter() { ensureLoaded(); if (cloud.state !== 'open') checkCloud(); }
 
   // For tests and debugging
   window.VibroApp = {
@@ -639,11 +803,12 @@
     getState: function () {
       return {
         ready: !!ui.ready, busy: !!ui.busy, note: ui.note, prefs: Object.assign({}, prefs), id: player.id, playing: isPlaying(), left: player.left, time: audio.currentTime, duration: audio.duration, loop: audio.loop,
+        cloud: { state: cloud.state, songs: Object.keys(cloud.songs), checking: !!cloud.checking }, online: player.id !== null && !player.url,
         songs: Object.keys(songs).map(function (id) { var s = songs[id]; return { id: id, track: s.track, name: s.name, size: s.size, type: s.type, session: !!s.session }; })
       };
     }
   };
 
   render();
-  if (section.style.display !== 'none') ensureLoaded();
+  if (section.style.display !== 'none') enter();
 })();
