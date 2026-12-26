@@ -298,11 +298,17 @@ test('a device that slept does not go on with the music by itself, and one tap p
   await quiet('asleep while it loaded');
   // The phone's own play button, long after another sound took over
   await page.click('#vb-bar-toggle'); await playing(page, 'weightless');
-  await page.evaluate(() => document.dispatchEvent(new Event('sleeplab:audiostart')));
-  await hours(1);
-  await page.evaluate(() => window.testAudio.play());
-  await page.waitForTimeout(1500);
-  assert.equal((await state(page)).playing, true);
+  for (const end of ['another sound', 'the end of the song']) {
+    await page.evaluate((e) => new Promise((done) => {
+      const a = window.testAudio; a.addEventListener('pause', () => setTimeout(done, 100), { once: true });
+      if (e === 'another sound') document.dispatchEvent(new Event('sleeplab:audiostart')); else a.currentTime = a.duration - 0.2;
+    }), end);
+    await hours(1);
+    // The app may look at the player before the browser tells it that it was turned on
+    await page.evaluate(() => { window.testAudio.play(); window.testAudio.dispatchEvent(new Event('timeupdate')); });
+    await page.waitForTimeout(1500);
+    assert.equal((await state(page)).playing, true, end + ' ' + JSON.stringify(await state(page)));
+  }
 });
 
 test('if the session ends while a song plays, the night goes on with the songs kept on the phone', async (t) => {

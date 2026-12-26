@@ -607,7 +607,10 @@
   // The timer counts listening time only. It is checked with the audio's own events as well,
   // because phones slow down page timers while the screen is locked.
   function tick() {
-    var now = Date.now(), spent = (now - player.last) / 1000, moved = audio.currentTime - player.at, length = audio.duration;
+    var now = Date.now();
+    // Turned on without this app's buttons, by the phone's own controls: it is wanted just the same
+    if (isPlaying() && player.pausedAt) { player.pausedAt = 0; player.heard = player.last = now; }
+    var spent = (now - player.last) / 1000, moved = audio.currentTime - player.at, length = audio.duration;
     player.last = now; player.at = audio.currentTime;
     if (isPlaying() && player.left !== null) {
       player.left -= spent;
@@ -633,19 +636,17 @@
   audio.addEventListener('waiting', paintTime);
   audio.addEventListener('loadedmetadata', function () { if (player.startAt) { audio.currentTime = player.at = player.startAt; player.startAt = 0; } });
   setInterval(function () { if (isPlaying()) tick(); }, 1000);
-  // Turned on without this app's buttons, by the phone's own controls: it is wanted just the same
-  audio.addEventListener('play', function () { if (player.pausedAt) player.heard = player.last = Date.now(); });
   audio.addEventListener('playing', function () {
     hideWaiting();
     tick();
     if (!isPlaying()) return; // it was stuck, and the device went to sleep
-    player.pausedAt = 0; paint();
+    paint();
     if (!player.url && cloud.state === 'offline') checkCloud(); // a song that arrives proves there is connection
   });
   audio.addEventListener('pause', function () { if (audio.ended || !audio.paused) return; player.pausedAt = Date.now(); paint(); });
   audio.addEventListener('ended', function () {
     if (prefs.after === 'next' && step(1)) return;
-    audio.currentTime = 0; player.left = null; paint();
+    audio.currentTime = 0; player.left = null; player.pausedAt = Date.now(); paint();
   });
   audio.addEventListener('error', function () { if (audio.getAttribute('src')) failed(); });
   // The sound lab, a guided session or the breathing exercise is starting: give way
