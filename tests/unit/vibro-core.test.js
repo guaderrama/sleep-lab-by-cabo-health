@@ -50,12 +50,22 @@ test('catalogue: 27 songs, unique ids, complete notes in both languages', () => 
   assert.equal(new Set(V.TRACKS.map((t) => t.link.url)).size, 27, 'every song has its own link');
 });
 
-test('catalogue: sleep comes first, stress second, and inside each section the ones you feel come first', () => {
-  assert.deepEqual(V.GROUPS.slice(0, 2), ['sleep', 'relax']);
-  assert.deepEqual(V.GROUPS.map((g) => V.inGroup(g).length), [9, 13, 2, 3]);
-  assert.equal(V.GROUPS.reduce((n, g) => n + V.inGroup(g).length, 0), 27);
+test('catalogue: sleep comes first, stress second, and every section has its agreed order', () => {
+  assert.deepEqual(V.GROUPS, ['sleep', 'relax', 'pure', 'meditate']);
+  assert.deepEqual(V.GROUPS.map((g) => V.inGroup(g).map((t) => t.id)), [
+    ['drifting-delta', 'journey-dreamland', 'floating-free', 'delta-sleep-one', 'deep-rest', 'vts-sleep-1', 'vts-sleep-3', 'vts-sleep-2', 'rejuvenated-285'],
+    ['weightless', 'deep-alpha-13', 'cosmic-consciousness', 'deep-relaxation-one', 'vts-relax-1',
+      'journey-dawn', 'journey-journey', 'journey-heart', 'journey-enchantment', 'journey-poem', 'journey-twilight', 'journey-night', 'aligned-174'],
+    ['vts-study-2', 'vts-study-3'],
+    ['integration', 'attract', 'cleansed-741']
+  ]);
+});
+
+test('the star: only songs with a study to show, and always first in their section', () => {
+  assert.deepEqual(V.TRACKS.filter((t) => t.top).map((t) => t.id), ['drifting-delta', 'journey-dreamland', 'floating-free', 'weightless']);
+  for (const t of V.TRACKS.filter((x) => x.top)) assert.ok(V.sourcesFor(t.id).length, t.id);
   for (const g of V.GROUPS) {
-    const flags = V.inGroup(g).map((t) => t.vibro);
+    const flags = V.inGroup(g).map((t) => !!t.top);
     assert.deepEqual(flags, [...flags].sort((a, b) => b - a), g);
   }
 });

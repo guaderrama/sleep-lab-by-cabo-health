@@ -42,9 +42,11 @@
     es: {
       'title': 'Vibroacústica',
       'subtitle': 'Música para dormir, bajar el estrés y sentir tu cama vibroacústica.',
+      'top': 'Recomendada',
+      'legend.top': 'La estrella marca las más recomendadas: tienen algún estudio a favor y son de las más escuchadas. Son estudios pequeños, así que a ti puede gustarte más otra.',
       'mark': 'Se siente en la cama',
       'legend': 'Este símbolo marca las hechas para sentirse en la cama: vienen de una marca de camas o equipo vibroacústico. Cuando la marca publica su nota, no es demasiado aguda para mover la cama.',
-      'legend.more': 'Nos guiamos por lo que publica cada autor; no medimos los archivos. El orden no es por cuál funciona mejor: primero van las que se sienten.',
+      'legend.more': 'En cada área van primero las que tienen mejor respaldo y después las más escuchadas. Cuáles se sienten en la cama lo tomamos de lo que publica cada autor; no medimos los archivos.',
       'mine': 'Tus canciones',
       'mine.why': 'Estas grabaciones son de sus autores, por eso la app no las trae incluidas. Si ya las tienes, cárgalas una vez: se guardan solo en este teléfono y nadie más las ve.',
       'mine.count': '{n} de {total} canciones cargadas', 'mine.others': 'y {n} más tuyas', 'mine.others.1': 'y 1 más tuya', 'mine.size': '{s} en este teléfono',
@@ -73,8 +75,8 @@
       'after': 'Al terminar la canción', 'after.stop': 'Parar', 'after.next': 'Seguir con otra', 'after.repeat': 'Repetir',
       'timer': 'Apagar la música en', 'timer.0': 'Sin límite', 'timer.n': '{n} min',
       'timer.help': 'Si tu cama vibra con la música, al parar la música para también la vibración.',
-      'g.sleep': 'Para dormir', 'g.sleep.d': 'Primero las que se sienten en la cama.',
-      'g.relax': 'Para el estrés y relajarte', 'g.relax.d': 'De día o antes de acostarte. Primero las que se sienten en la cama.', 'album': 'Disco: {name}',
+      'g.sleep': 'Para dormir', 'g.sleep.d': 'Para acostarte y quedarte dormido.',
+      'g.relax': 'Para el estrés y relajarte', 'g.relax.d': 'De día o antes de acostarte.', 'album': 'Disco: {name}',
       'g.pure': 'Vibración sin música', 'g.pure.d': 'No son música: son para sentir la cama.',
       'g.meditate': 'Para meditar y de ambiente', 'g.meditate.d': 'Para oír; no son de las que mueven la cama.',
       'g.other': 'Otras tuyas', 'g.other.d': 'Canciones que cargaste y no están en nuestra lista.',
@@ -95,9 +97,11 @@
     en: {
       'title': 'Vibroacoustic',
       'subtitle': 'Music to sleep, ease stress and feel your vibroacoustic bed.',
+      'top': 'Recommended',
+      'legend.top': 'The star marks the ones we recommend most: they have some study in their favour and are among the most played. The studies are small, so you may like another one more.',
       'mark': 'You feel it on the bed',
       'legend': 'This symbol marks tracks made to be felt on the bed: they come from a brand of vibroacoustic beds or equipment. When the brand publishes the note, it is not too high to move the bed.',
-      'legend.more': 'We go by what each author publishes; we did not measure the files. The order is not about which works best: the ones you feel come first.',
+      'legend.more': 'In each section the ones with the best evidence come first, then the most played. Which ones you feel on the bed comes from what each author publishes; we did not measure the files.',
       'mine': 'Your songs',
       'mine.why': 'These recordings belong to their authors, so the app does not include them. If you already have them, load them once: they are kept only on this phone and nobody else sees them.',
       'mine.count': '{n} of {total} songs loaded', 'mine.others': 'plus {n} of your own', 'mine.others.1': 'plus 1 of your own', 'mine.size': '{s} on this phone',
@@ -126,8 +130,8 @@
       'after': 'When the song ends', 'after.stop': 'Stop', 'after.next': 'Play another', 'after.repeat': 'Repeat',
       'timer': 'Turn the music off in', 'timer.0': 'No limit', 'timer.n': '{n} min',
       'timer.help': 'If your bed vibrates with the music, it stops when the music stops.',
-      'g.sleep': 'For sleep', 'g.sleep.d': 'The ones you feel on the bed come first.',
-      'g.relax': 'For stress and to relax', 'g.relax.d': 'During the day or before bed. The ones you feel on the bed come first.', 'album': 'Album: {name}',
+      'g.sleep': 'For sleep', 'g.sleep.d': 'To lie down and fall asleep.',
+      'g.relax': 'For stress and to relax', 'g.relax.d': 'During the day or before bed.', 'album': 'Album: {name}',
       'g.pure': 'Vibration without music', 'g.pure.d': 'Not music: they are for feeling the bed.',
       'g.meditate': 'To meditate and as background', 'g.meditate.d': 'For listening; these are not the ones that move the bed.',
       'g.other': 'Others of yours', 'g.other.d': 'Songs you loaded that are not on our list.',
@@ -162,6 +166,7 @@
   function icon(name) { return '<i class="fa-solid fa-' + name + '" aria-hidden="true"></i>'; }
   var WAVES = '<svg class="vb-waves" viewBox="0 0 30 16" aria-hidden="true" focusable="false"><circle cx="15" cy="8" r="2.6"/><path d="M10 3.4a7 7 0 0 0 0 9.2M20 3.4a7 7 0 0 1 0 9.2M5.6 1a11.4 11.4 0 0 0 0 14M24.4 1a11.4 11.4 0 0 1 0 14"/></svg>';
   function mark() { return '<span class="vb-mark" title="' + esc(T('mark')) + '">' + WAVES + '<span class="vb-sr">' + esc(T('mark')) + '</span></span>'; }
+  function star() { return '<span class="vb-top" title="' + esc(T('top')) + '">' + icon('star') + '<span class="vb-sr">' + esc(T('top')) + '</span></span>'; }
 
   // =====================================================================
   // Preferences and storage on the device
@@ -747,22 +752,22 @@
   }
 
   function renderSong(id) {
-    var t = V.byId(id), song = songs[id], remote = cloud.songs[id], title = songTitle(id), on = player.id === id, text = t && t[lang()], src = t && V.sourceFor(id);
+    var t = V.byId(id), song = songs[id], remote = cloud.songs[id], title = songTitle(id), on = player.id === id, text = t && t[lang()], studies = t ? V.sourcesFor(id) : [];
     var meta = t ? [t.artist, t.time, t.hz, t.headphones ? T('headphones') : null] : [V.fmtSize((song || remote).size)];
     if (song && song.session) meta.push(T('session'));
     else if (song && online()) meta.push(T('here')); // tells apart the ones that play without internet
-    var out = '<li class="vb-song' + (on ? ' vb-on' : '') + '" data-id="' + esc(id) + '">';
+    var out = '<li class="vb-song' + (on ? ' vb-on' : '') + (albumOf(id) ? ' vb-in-album' : '') + '" data-id="' + esc(id) + '">';
     out += song || remote
       ? '<button type="button" class="vb-play" id="vb-play-' + esc(id) + '" data-vb="play" data-arg="' + esc(id) + '"></button>'
       : cloud.state === 'locked' && !Object.keys(songs).length
       ? '<button type="button" class="vb-play vb-add" id="vb-play-' + esc(id) + '" data-vb="unlock" aria-label="' + esc(T('lock.one', { t: title })) + '">' + icon('lock') + '</button>'
       : '<button type="button" class="vb-play vb-add" id="vb-play-' + esc(id) + '" data-vb="load-one" data-arg="' + esc(id) + '" aria-label="' + esc(T('load.one', { t: title })) + '"' + (ui.busy ? ' disabled' : '') + '>' + icon('plus') + '</button>';
-    out += '<div class="vb-main"><h3 class="vb-title">' + esc(title) + (t && t.vibro ? ' ' + mark() : '') + '</h3><p class="vb-meta">' + esc(meta.filter(Boolean).join(' · ')) + '</p>';
+    out += '<div class="vb-main"><h3 class="vb-title">' + esc(title) + (t && t.top ? ' ' + star() : '') + (t && t.vibro ? ' ' + mark() : '') + '</h3><p class="vb-meta">' + esc(meta.filter(Boolean).join(' · ')) + '</p>';
     if (t && t.silent) out += '<p class="vb-meta vb-silent">' + icon('volume-xmark') + ' ' + esc(T('silent')) + '</p>';
     if (t && !song && !remote) out += link(t.link.url, T(t.link.kind), 'vb-link');
     out += '<details class="sl-details vb-more" data-key="' + esc(id) + '"' + (ui.open[id] ? ' open' : '') + '><summary id="vb-more-' + esc(id) + '">' + esc(T('more')) + '<span class="vb-sr"> – ' + esc(title) + '</span></summary>';
     if (t) out += '<dl class="vb-info">' + ['what', 'use', 'feel', 'proof'].map(function (k) { return '<dt>' + esc(T('k.' + k)) + '</dt><dd>' + esc(text[k]) + '</dd>'; }).join('') + '</dl>';
-    if (src) out += '<p>' + link(src.url, T('study', src)) + '</p>';
+    if (studies.length) out += '<p>' + studies.map(function (s) { return link(s.url, T('study', s), 'vb-link'); }).join('') + '</p>';
     if (t && (song || remote)) out += '<p>' + link(t.link.url, T(t.link.kind)) + '</p>';
     if (song) out += '<p class="sl-muted sl-small vb-file-name">' + esc(T(song.cloud ? 'file.cloud' : 'file', { name: song.name, size: V.fmtSize(song.size) })) + '</p><button type="button" class="sl-btn sl-btn-small sl-btn-quiet" id="vb-remove-' + esc(id) + '" data-vb="remove" data-arg="' + esc(id) + '">' + icon('trash') + ' ' + esc(T('remove')) + '</button>';
     else if (t && remote) out += '<button type="button" class="sl-btn sl-btn-small sl-btn-ghost" id="vb-keep-' + esc(id) + '" data-vb="keep" data-arg="' + esc(id) + '"' + (ui.busy ? ' disabled' : '') + '>' + icon('download') + ' ' + esc(T('keep', { s: V.fmtSize(remote.size) })) + '</button>';
@@ -781,7 +786,7 @@
     var row = focusId || (ui.target && 'vb-play-' + ui.target), before = topOf(row), typed = document.getElementById('vb-pass');
     typed = typed && { value: typed.value, type: typed.type };
     root.innerHTML = '<header class="sl-head"><h1 class="sl-h1">' + icon('wave-square') + ' ' + esc(T('title')) + '</h1><p class="sl-muted">' + esc(T('subtitle')) + '</p></header>' +
-      '<div class="vb-legend"><p>' + mark() + ' ' + esc(T('legend')) + '</p><p class="sl-muted sl-small">' + esc(T('legend.more')) + '</p></div>' +
+      '<div class="vb-legend"><p>' + star() + ' ' + esc(T('legend.top')) + '</p><p>' + mark() + ' ' + esc(T('legend')) + '</p><p class="sl-muted sl-small">' + esc(T('legend.more')) + '</p></div>' +
       renderMine() +
       V.GROUPS.map(function (g) { return renderGroup(g, V.inGroup(g).map(function (t) { return t.id; })); }).join('') +
       (others.length ? renderGroup('other', others) : '') +

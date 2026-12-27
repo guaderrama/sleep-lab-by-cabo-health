@@ -34,16 +34,20 @@ async function load(page, files) {
 }
 const playing = (page, id) => until(page, (i) => { const s = window.VibroApp.getState(); return s.playing && s.id === i && s.time > 0; }, id);
 
-test('the area lists the 27 songs, grouped, sleep first, with the symbol, notes and official links', async () => {
+test('the area lists the 27 songs, grouped, sleep first, with the star, the symbol, notes and official links', async () => {
   const { ctx, page, errors, outside } = await open();
   assert.equal(await page.locator('.vb-song').count(), 27);
   assert.equal(await page.locator('.vb-song .vb-mark').count(), 10);
+  assert.deepEqual(await page.locator('.vb-song:has(.vb-top)').evaluateAll((l) => l.map((x) => x.dataset.id)), ['drifting-delta', 'journey-dreamland', 'floating-free', 'weightless']);
+  assert.match(await page.textContent('.vb-legend'), /La estrella marca las más recomendadas/);
   const heads = (await page.locator('#vb-root .sl-card .sl-h2').allTextContents()).map((s) => s.trim());
   assert.deepEqual(heads, ['Tus canciones', 'Para dormir', 'Para el estrés y relajarte', 'Vibración sin música', 'Para meditar y de ambiente', 'Ten cuidado con la vibración']);
   assert.equal((await page.textContent('#bottom-nav [data-view="vibro"] span')).trim(), 'Vibroacústica');
   assert.deepEqual(await page.locator('.vb-album').allTextContents().then((l) => l.map((x) => x.trim())), ['Disco: MusiCure 1 – The Journey'], 'the album is named once');
   assert.equal(await page.locator('.vb-album + .vb-song').getAttribute('data-id'), 'journey-dawn');
+  assert.deepEqual(await page.locator('.vb-in-album').evaluateAll((l) => [l.length, l[6].dataset.id, l[6].nextElementSibling.dataset.id]), [7, 'journey-night', 'aligned-174'], 'the song after the album does not look like part of it');
   await page.click('#vb-more-weightless');
+  assert.equal(await page.locator('.vb-song[data-id="weightless"] .vb-more a').count(), 3, 'one link for each study it names');
   assert.match(await page.textContent('.vb-song[data-id="weightless"] .vb-info'), /Para un descanso de 8 minutos/);
   const links = await page.$$eval('#vb-root a', (as) => as.map((a) => [a.target, a.rel, new URL(a.href).protocol].join(' ')));
   assert.ok(links.every((l) => l === '_blank noopener https:'), links.join());
@@ -227,19 +231,19 @@ test('one sound at a time: a song and the sound lab stop each other', async () =
 
 test('when a song ends: stop, continue inside the same section, or repeat', async () => {
   const { ctx, page } = await open();
-  await load(page, [song('VTS-Sleep-2.wav', 1), song('VTS-Sleep-1.wav', 1), song('Weightless.wav', 1)]);
-  await page.click('#vb-play-vts-sleep-2');
-  await playing(page, 'vts-sleep-2');
-  await until(page, () => !window.VibroApp.getState().playing);
-  assert.equal((await state(page)).id, 'vts-sleep-2', 'stop is the default');
-  await page.click('#vb-after-next');
-  await page.click('#vb-play-vts-sleep-2');
+  await load(page, [song('VTS-Sleep-1.wav', 1), song('VTS-Sleep-2.wav', 1), song('Weightless.wav', 1)]);
+  await page.click('#vb-play-vts-sleep-1');
   await playing(page, 'vts-sleep-1');
+  await until(page, () => !window.VibroApp.getState().playing);
+  assert.equal((await state(page)).id, 'vts-sleep-1', 'stop is the default');
+  await page.click('#vb-after-next');
+  await page.click('#vb-play-vts-sleep-1');
+  await playing(page, 'vts-sleep-2');
   assert.equal(await page.isDisabled('#vb-bar-next'), true, 'last loaded one of the sleep section');
   await until(page, () => !window.VibroApp.getState().playing);
-  assert.equal((await state(page)).id, 'vts-sleep-1', 'it does not jump to another section');
+  assert.equal((await state(page)).id, 'vts-sleep-2', 'it does not jump to another section');
   await page.click('#vb-after-repeat');
-  await page.click('#vb-play-vts-sleep-1');
+  await page.click('#vb-play-vts-sleep-2');
   await page.waitForTimeout(1600);
   const s = await state(page);
   assert.deepEqual([s.playing, s.loop, s.prefs.after], [true, true, 'repeat']);
@@ -297,19 +301,19 @@ test('lock-screen buttons play, pause, go on and stop, and follow the songs that
     const set = navigator.mediaSession.setActionHandler.bind(navigator.mediaSession);
     navigator.mediaSession.setActionHandler = (a, f) => { window.lock[a] = f; set(a, f); };
   } });
-  await load(page, [song('VTS-Sleep-2.wav')]);
-  await page.click('#vb-play-vts-sleep-2');
-  await playing(page, 'vts-sleep-2');
-  assert.equal(await page.evaluate(() => window.lock.nexttrack), null, 'nothing to go on to');
   await load(page, [song('VTS-Sleep-1.wav')]);
-  await page.evaluate(() => window.lock.nexttrack());
+  await page.click('#vb-play-vts-sleep-1');
   await playing(page, 'vts-sleep-1');
+  assert.equal(await page.evaluate(() => window.lock.nexttrack), null, 'nothing to go on to');
+  await load(page, [song('VTS-Sleep-2.wav')]);
+  await page.evaluate(() => window.lock.nexttrack());
+  await playing(page, 'vts-sleep-2');
   await page.evaluate(() => window.lock.pause());
   assert.equal((await state(page)).playing, false);
   await page.evaluate(() => window.lock.play());
-  await playing(page, 'vts-sleep-1');
-  await page.evaluate(() => window.lock.previoustrack());
   await playing(page, 'vts-sleep-2');
+  await page.evaluate(() => window.lock.previoustrack());
+  await playing(page, 'vts-sleep-1');
   await page.evaluate(() => window.lock.stop());
   assert.equal((await state(page)).id, null);
   assert.equal(await page.evaluate(() => window.lock.play), null);
@@ -320,12 +324,12 @@ test('lock-screen buttons play, pause, go on and stop, and follow the songs that
 test('a bad file can be replaced, and does not stop the queue', async () => {
   const { ctx, page, errors } = await open();
   const bad = (name) => ({ name, mimeType: 'audio/flac', buffer: Buffer.from('this is not audio at all') });
-  await load(page, [song('VTS-Sleep-2.wav', 1), bad('VTS-Sleep-3.flac'), song('VTS-Sleep-1.wav', 30)]);
+  await load(page, [song('VTS-Sleep-1.wav', 1), bad('VTS-Sleep-3.flac'), song('VTS-Sleep-2.wav', 30)]);
   await page.click('#vb-after-next');
-  await page.click('#vb-play-vts-sleep-2');
-  await playing(page, 'vts-sleep-1');
+  await page.click('#vb-play-vts-sleep-1');
+  await playing(page, 'vts-sleep-2');
   assert.match(await page.textContent('#sl-toast'), /VTS Sleep 3/);
-  await load(page, [bad('VTS-Sleep-3.flac'), song('VTS-Sleep-1.wav', 30)]);
+  await load(page, [bad('VTS-Sleep-3.flac'), song('VTS-Sleep-2.wav', 30)]);
   assert.equal((await state(page)).note, 'Listo: 1 cargada. 1 ya estaba.', 'one that failed may be loaded again');
   await load(page, [song('VTS-Sleep-3.wav')]);
   assert.equal((await state(page)).note, 'Listo: 1 cargada.');
