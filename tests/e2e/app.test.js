@@ -87,8 +87,12 @@ test('language and night-mode buttons live in the top bar', async () => {
   await page.click('nav #langToggleBtn');
   assert.equal(await page.evaluate(() => document.documentElement.lang), 'es');
   assert.equal((await page.textContent('#langToggleBtn')).trim(), 'EN');
+  const night = () => page.evaluate(() => [document.body.classList.contains('night-mode'), getComputedStyle(document.body).getPropertyValue('--primary-glow').trim(), document.querySelector('meta[name="theme-color"]').content]);
+  assert.deepEqual(await night(), [true, '#ff3c00', '#0f0202'], 'the app opens in night mode (red)');
   await page.click('nav .hdr-btn[aria-label="Toggle Night Mode"]');
-  assert.equal(await page.evaluate(() => document.body.classList.contains('night-mode')), true);
+  assert.deepEqual(await night(), [false, '#00f3ff', '#00f3ff'], 'the button changes it to blue');
+  await page.reload({ waitUntil: 'load' });
+  assert.equal((await night())[0], true, 'and the next time it opens red again');
   await ctx.close();
 });
 
@@ -321,7 +325,7 @@ test('offline: after one visit the app, its libraries and My Sleep work without 
   assert.match(await page.textContent('#sl-root'), /My Sleep/);
   await page.evaluate(() => window.showView('vibro'));
   await page.waitForFunction(() => window.VibroApp.getState().ready);
-  assert.equal(await page.locator('.vb-song').count(), 27);
+  assert.equal(await page.locator('.vb-song').count(), 29);
   assert.deepEqual(errors, []);
   await ctx.close();
 });

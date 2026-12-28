@@ -8,7 +8,7 @@
 .vb-top { color: #fbbf24; font-size: 0.85em; vertical-align: 0.05em; }
 .vb-mark {
   display: inline-flex; align-items: center; vertical-align: middle; padding: 3px 7px; border-radius: 999px;
-  background: rgba(0, 243, 255, 0.14); border: 1px solid var(--primary-glow); color: var(--primary-glow);
+  background: rgba(var(--glow-rgb), 0.14); border: 1px solid var(--primary-glow); color: var(--primary-glow);
 }
 .vb-waves { width: 26px; height: 14px; display: block; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; }
 .vb-waves circle { fill: currentColor; stroke: none; }
@@ -40,7 +40,7 @@
 .vb-album i { color: var(--primary-glow); margin-right: 4px; }
 .vb-album + .vb-song { border-top: 0; padding-top: 4px; }
 /* The line on the side shows which songs belong to the album and where it ends */
-.vb-in-album { border-left: 2px solid rgba(0, 243, 255, 0.35); padding-left: 12px; }
+.vb-in-album { border-left: 2px solid rgba(var(--glow-rgb), 0.35); padding-left: 12px; }
 .vb-play {
   width: 52px; height: 52px; border-radius: 50%; border: 1px solid var(--primary-glow); background: var(--primary-glow); color: #000;
   font-size: 1.15rem; cursor: pointer; display: flex; align-items: center; justify-content: center;
