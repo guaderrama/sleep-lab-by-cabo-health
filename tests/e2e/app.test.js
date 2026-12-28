@@ -87,8 +87,12 @@ test('language and night-mode buttons live in the top bar', async () => {
   await page.click('nav #langToggleBtn');
   assert.equal(await page.evaluate(() => document.documentElement.lang), 'es');
   assert.equal((await page.textContent('#langToggleBtn')).trim(), 'EN');
+  const night = () => page.evaluate(() => [document.body.classList.contains('night-mode'), getComputedStyle(document.body).getPropertyValue('--primary-glow').trim(), document.querySelector('meta[name="theme-color"]').content]);
+  assert.deepEqual(await night(), [true, '#ff3c00', '#0f0202'], 'the app opens in night mode (red)');
   await page.click('nav .hdr-btn[aria-label="Toggle Night Mode"]');
-  assert.equal(await page.evaluate(() => document.body.classList.contains('night-mode')), true);
+  assert.deepEqual(await night(), [false, '#00f3ff', '#00f3ff'], 'the button changes it to blue');
+  await page.reload({ waitUntil: 'load' });
+  assert.equal((await night())[0], true, 'and the next time it opens red again');
   await ctx.close();
 });
 
@@ -195,6 +199,44 @@ test('program: window from the logging week, then a weekly review', async () => 
   await ctx.close();
 });
 
+const RUNNING = { phase: 'active', baselineStart: '2026-11-08', start: '2026-11-15', rise: '06:30', mode: 'gentle', window: 420, target: 375, wphase: 'compress', lastReview: '2026-11-15', reviews: [], baseline: null };
+test('program: repeating the check with a warning sign stops the shortened schedule', async () => {
+  const data = withData({ check: { at: 'x', answers: { main: 'onset', nights: 'most', duration: 'gt3m', senior: false, flags: [] } }, program: RUNNING });
+  const { ctx, page, errors } = await open({ data, time: new Date('2026-11-20T08:00:00') });
+  await goSleep(page);
+  assert.match(await page.textContent('#sl-root'), /Week 1 of 6/);
+  await page.click('[data-sl="check-open"]');
+  await page.click('[data-sl="check-answer"][data-v="unrefreshed"]');
+  await page.click('[data-sl="check-answer"][data-v="most"]');
+  await page.click('[data-sl="check-answer"][data-v="gt3m"]');
+  await page.click('[data-sl="check-answer"][data-v="false"]');
+  await page.check('[data-sl-flag="drowsy"]');
+  await page.click('[data-sl="check-finish"]');
+  assert.equal((await appData(page)).program, null);
+  const text = await page.textContent('#sl-modal');
+  assert.match(text, /We stopped your 6-week program/);
+  assert.match(text, /if you are sleepy, do not drive/);
+  assert.doesNotMatch(text, /already sleep reasonably well/);
+  await page.click('.sl-sheet-body [data-sl="modal-close"]');
+  await page.reload({ waitUntil: 'load' }); // the notice stays until it is closed
+  assert.match(await page.textContent('#home-sleep-cta'), /We stopped your 6-week program/);
+  await goSleep(page);
+  assert.equal(await page.locator('.sl-window').count(), 0);
+  await page.click('[data-sl="stop-ok"]');
+  assert.equal(await page.locator('[data-sl="stop-ok"]').count(), 0);
+  assert.equal(await page.locator('[data-sl="program-baseline"]').count(), 0);
+  assert.deepEqual(errors, []);
+  await ctx.close();
+});
+
+test('program: a phone already in the unsafe state is stopped when the app opens', async () => {
+  const data = withData({ check: { at: 'x', answers: { main: 'unrefreshed', nights: 'most', duration: 'gt3m', senior: false, flags: ['drowsy'] } }, program: RUNNING });
+  const { ctx, page } = await open({ data, time: new Date('2026-11-20T08:00:00') });
+  assert.equal((await appData(page)).program, null);
+  assert.match(await page.textContent('#home-sleep-cta'), /We stopped your 6-week program/);
+  await ctx.close();
+});
+
 test('My night: evening times and a daily calendar file', async () => {
   const data = withData({ night: { wake: '07:00', need: 480, latency: 15, caffeine: 'one', smoker: false, contraceptive: false, pregnant: false } });
   const { ctx, page } = await open({ data });
@@ -267,16 +309,23 @@ test('offline: after one visit the app, its libraries and My Sleep work without 
   page.on('pageerror', (e) => errors.push(e.message));
   await page.goto(server.url + '/', { waitUntil: 'load' });
   await page.evaluate(() => navigator.serviceWorker.ready);
-  await page.waitForFunction(async () => (await caches.keys()).includes('sleeplab-v3'));
-  await page.waitForFunction(async () => {
-    const cache = await caches.open('sleeplab-v3');
-    return !!(await cache.match('/js/sleep-app.js')) && !!(await cache.match('/vendor/fontawesome/webfonts/fa-solid-900.woff2'));
+  // waitForFunction does not wait for async functions, so the cache is polled with evaluate
+  const cached = () => page.evaluate(async () => {
+    if (!(await caches.keys()).includes('sleeplab-v16')) return false;
+    const cache = await caches.open('sleeplab-v16');
+    return (await Promise.all(['/js/sleep-app.js', '/js/vibro-core.js', '/js/vibro-app.js', '/css/vibro-app.css', '/vendor/fontawesome/webfonts/fa-solid-900.woff2'].map((u) => cache.match(u)))).every(Boolean);
   });
+  let ready = false;
+  for (let i = 0; i < 50 && !ready; i++) { ready = await cached(); if (!ready) await page.waitForTimeout(100); }
+  assert.ok(ready, 'everything the app needs is in the v6 cache');
   await ctx.setOffline(true);
   await page.reload({ waitUntil: 'load' });
   assert.equal(await page.evaluate(() => typeof window.SleepCore === 'object' && typeof window.gsap === 'object'), true);
   await goSleep(page);
   assert.match(await page.textContent('#sl-root'), /My Sleep/);
+  await page.evaluate(() => window.showView('vibro'));
+  await page.waitForFunction(() => window.VibroApp.getState().ready);
+  assert.equal(await page.locator('.vb-song').count(), 29);
   assert.deepEqual(errors, []);
   await ctx.close();
 });
@@ -284,7 +333,7 @@ test('offline: after one visit the app, its libraries and My Sleep work without 
 test('no script errors in any view, in both languages', async () => {
   const { ctx, page, errors } = await open();
   for (const lang of ['en', 'es']) {
-    for (const v of ['home', 'sleep', 'tools', 'learn', 'resources']) {
+    for (const v of ['home', 'sleep', 'vibro', 'tools', 'learn', 'resources']) {
       await page.evaluate((view) => window.showView(view), v);
       await page.waitForTimeout(100);
     }

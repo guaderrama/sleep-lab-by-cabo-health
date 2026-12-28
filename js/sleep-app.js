@@ -78,6 +78,14 @@
       'note.rls': 'Las molestias en las piernas que empeoran en reposo y de noche, y se alivian al moverte, son típicas del síndrome de piernas inquietas, que esta app no puede evaluar.',
       'note.crisis': 'Si tienes pensamientos de hacerte daño, busca ayuda hoy: en México, Línea de la Vida 800 911 2000 (gratis, 24 h); en EE. UU., llama o escribe al 988; en una emergencia, 911.',
 
+      // program stopped for safety
+      'stop.title': 'Detuvimos tu programa de 6 semanas',
+      'stop.why': 'Marcaste una señal de riesgo. Recortar horas en la cama da más sueño de día, y con esa señal no es seguro seguir.',
+      'stop.do': 'Desde hoy deja el horario recortado y vuelve al que tenías antes del programa.',
+      'stop.cal': 'Si agregaste recordatorios de SLEEP_LAB al calendario de tu teléfono, bórralos: siguen con el horario recortado.',
+      'stop.keep': 'Tu diario se conserva.', 'stop.ok': 'Entendido',
+      'home.stopped': 'Detuvimos tu programa de 6 semanas por una señal de riesgo que marcaste. Ábrelo para ver qué hacer hoy.',
+
       // acute plan
       'acute.title': 'Plan breve para insomnio reciente',
       'acute.1': 'Mantén fija tu hora de levantarte, aunque hayas dormido mal.',
@@ -307,6 +315,12 @@
       'note.apnea': 'Loud snoring with breathing pauses is a typical sign of sleep apnea, which this app cannot assess.',
       'note.drowsy': 'Falling asleep while driving is dangerous: if you are sleepy, do not drive.',
       'note.rls': 'Leg discomfort that gets worse at rest and at night, and eases when you move, is typical of restless legs syndrome, which this app cannot assess.',
+      'stop.title': 'We stopped your 6-week program',
+      'stop.why': 'You ticked a warning sign. Cutting time in bed makes you sleepier during the day, and with that sign it is not safe to continue.',
+      'stop.do': 'From today, drop the shortened schedule and go back to the one you had before the program.',
+      'stop.cal': 'If you added SLEEP_LAB reminders to your phone calendar, delete them: they still use the shortened schedule.',
+      'stop.keep': 'Your diary is kept.', 'stop.ok': 'Got it',
+      'home.stopped': 'We stopped your 6-week program because of a warning sign you ticked. Open it to see what to do today.',
       'note.crisis': 'If you have thoughts of harming yourself, get help today: in the US, call or text 988; in Mexico, Línea de la Vida 800 911 2000 (free, 24 h); in an emergency, 911.',
 
       'acute.title': 'Short plan for recent insomnia',
@@ -552,10 +566,11 @@
   // Storage
   // =====================================================================
   function load() {
-    try { return C.sanitizeData(JSON.parse(localStorage.getItem(STORE_KEY))); }
+    try { return C.stopIfUnsafe(C.sanitizeData(JSON.parse(localStorage.getItem(STORE_KEY)))); }
     catch (e) { return C.emptyData(); }
   }
   function save() {
+    C.stopIfUnsafe(data);
     try { localStorage.setItem(STORE_KEY, JSON.stringify(data)); return true; }
     catch (e) {
       if (!ui.saveWarned) { ui.saveWarned = true; toast(T('err.save')); }
@@ -572,7 +587,7 @@
   // =====================================================================
   // Derived state
   // =====================================================================
-  function checkResult() { return data.check ? C.routeCheck(data.check.answers) : null; }
+  function checkResult() { return data.check ? C.checkFor(data) : null; }
   function recent(days) { var t = todayKey(); return C.entriesInRange(data.diary, C.addDays(t, -(days - 1)), t); }
   function programWindow() {
     var p = data.program;
@@ -599,7 +614,7 @@
   function render() {
     root.innerHTML = [
       '<header class="sl-head"><h1 class="sl-h1">' + icon('bed') + ' ' + esc(T('title')) + '</h1><p class="sl-muted">' + esc(T('subtitle')) + '</p></header>',
-      renderRouteCard(), renderProgramCard(), renderDiaryCard(), renderStatsCard(), renderNightCard(), renderToolsCard(), renderDataCard(),
+      renderStopCard(), renderRouteCard(), renderProgramCard(), renderDiaryCard(), renderStatsCard(), renderNightCard(), renderToolsCard(), renderDataCard(),
       renderEvidence(), '<p class="sl-disclaimer">' + esc(T('disclaimer')) + '</p>'
     ].join('');
     renderHome();
@@ -610,6 +625,17 @@
     return res.notes.map(function (n) {
       return '<p class="sl-note' + (n === 'crisis' ? ' sl-note-crisis' : '') + '" role="note">' + icon(n === 'crisis' ? 'heart' : 'triangle-exclamation') + ' ' + esc(T('note.' + n)) + '</p>';
     }).join('');
+  }
+
+  /* The program was ended for safety: stays on screen until the person closes it. Help lines go first. */
+  function stopHtml() {
+    if (!data.stopped) return '';
+    var keys = data.stopped === 'active' ? ['stop.why', 'stop.do', 'stop.cal', 'stop.keep'] : ['stop.why', 'stop.keep'];
+    return notesHtml(checkResult()) + '<div class="sl-note" role="alert"><p><b>' + icon('triangle-exclamation') + ' ' + esc(T('stop.title')) + '</b></p>' +
+      keys.map(function (k) { return '<p>' + esc(T(k)) + '</p>'; }).join('') + '</div>';
+  }
+  function renderStopCard() {
+    return data.stopped ? '<section class="sl-card">' + stopHtml() + '<div class="sl-row">' + btn('stop-ok', esc(T('stop.ok')), 'sl-btn-primary') + '</div></section>' : '';
   }
 
   function renderRouteCard() {
@@ -625,7 +651,7 @@
       '<p class="sl-lead">' + esc(T('route.' + res.route + '.text')) + '</p>' +
       (res.route === 'gentle' ? '<p class="sl-muted">' + esc(T('route.gentle.why')) + '</p>' : '') +
       (steps ? '<p class="sl-label">' + esc(T('route.steps')) + '</p>' + steps : '') +
-      notesHtml(res) +
+      (data.stopped ? '' : notesHtml(res)) +
       '<div class="sl-row">' + btn('check-open', esc(T('check.redo')), 'sl-btn-ghost') + '</div></section>';
   }
 
@@ -799,7 +825,8 @@
   function renderHome() {
     if (!homeCta) return;
     var res = checkResult(), p = data.program, t = todayKey(), text, action, label;
-    if (!res) { text = T('home.start'); action = 'home-check'; label = T('home.startBtn'); }
+    if (data.stopped) { text = T('home.stopped'); action = 'home-open'; label = T('home.openBtn'); }
+    else if (!res) { text = T('home.start'); action = 'home-check'; label = T('home.startBtn'); }
     else if (p && p.phase === 'active') {
       var w = programWindow();
       text = T('home.program', { w: Math.min(6, currentWeek()), bed: fmtClock(w.bed), rise: fmtClock(w.rise) });
@@ -892,10 +919,10 @@
         }).join('') + '</div>' + btn('check-finish', esc(T('check.seeResult')), 'sl-btn-primary sl-btn-block');
     }
     if (c.step === 'result') {
-      var res = C.routeCheck(a);
-      body = '<span class="sl-pill">' + esc(T('route.' + res.route)) + '</span><p class="sl-lead">' + esc(T('route.' + res.route + '.text')) + '</p>' +
+      var res = checkResult();
+      body = stopHtml() + '<span class="sl-pill">' + esc(T('route.' + res.route)) + '</span><p class="sl-lead">' + esc(T('route.' + res.route + '.text')) + '</p>' +
         (res.acute ? '<p>' + esc(T('route.reset.acute')) + '</p>' : '') +
-        (res.route === 'gentle' ? '<p class="sl-muted">' + esc(T('route.gentle.why')) + '</p>' : '') + notesHtml(res) +
+        (res.route === 'gentle' ? '<p class="sl-muted">' + esc(T('route.gentle.why')) + '</p>' : '') + (data.stopped ? '' : notesHtml(res)) +
         btn('modal-close', esc(T('close')), 'sl-btn-primary sl-btn-block');
     }
     var back = (c.history.length && c.step !== 'result') ? btn('check-back', icon('arrow-left') + ' ' + esc(T('back')), 'sl-btn-ghost sl-btn-small') : '';
@@ -1245,8 +1272,7 @@
       if (a.main === 'good') { a.nights = 'few'; a.duration = 'gt3m'; }
       data.check = { at: new Date().toISOString(), answers: { main: a.main, nights: a.nights, duration: a.duration, senior: a.senior === true, flags: a.flags } };
       data.profile.senior = a.senior === true;
-      // A new safety flag ends the sleep window right away
-      if (data.program && C.routeCheck(data.check.answers).route === 'gentle') data.program = null;
+      C.stopIfUnsafe(data); // any safety flag ends the sleep window right away
       if (data.profile.senior && !data.program) data.night.need = Math.min(data.night.need, 450);
       save();
       checkGo('result');
@@ -1310,7 +1336,9 @@
       calendarFile([{ id: 'wake', title: T('cal.wake'), time: w.rise, minutes: 10 }, { id: 'bed', title: T('cal.bed'), time: w.bed, minutes: 15 }], 'sleeplab-ventana.ics');
     },
 
+    'stop-ok': function () { data.stopped = null; save(); render(); },
     'program-baseline': function () {
+      data.stopped = null;
       data.program = { phase: 'baseline', baselineStart: todayKey() };
       save(); render();
     },

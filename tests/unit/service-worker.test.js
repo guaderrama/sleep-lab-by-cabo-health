@@ -19,7 +19,7 @@ test('every precached file exists', () => {
 test('the page loads the same local files the service worker precaches', () => {
   const html = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
   for (const f of ['/vendor/gsap/gsap.min.js', '/vendor/gsap/ScrollTrigger.min.js', '/vendor/fontawesome/css/all.min.css',
-    '/css/sleep-app.css', '/js/sleep-core.js', '/js/sleep-app.js']) {
+    '/css/sleep-app.css', '/css/vibro-app.css', '/js/sleep-core.js', '/js/sleep-app.js', '/js/vibro-core.js', '/js/vibro-app.js']) {
     assert.ok(html.includes(f), 'index.html does not reference ' + f);
     assert.ok(sw.includes("'" + f + "'"), 'sw.js does not precache ' + f);
   }
