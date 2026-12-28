@@ -45,7 +45,7 @@
       'top': 'Recomendada',
       'legend.top': 'La estrella marca las más recomendadas: tienen algún estudio a favor y son de las más escuchadas. Son estudios pequeños, así que a ti puede gustarte más otra.',
       'mark': 'Se siente en la cama',
-      'legend': 'Este símbolo marca las hechas para sentirse en la cama: vienen de una marca de camas o equipo vibroacústico, o las hicimos nosotros para la cama. Cuando la marca publica su nota, no es demasiado aguda para mover la cama.',
+      'legend': 'Este símbolo marca las hechas para sentirse en la cama: vienen de una marca de camas o equipo vibroacústico. Cuando la marca publica su nota, no es demasiado aguda para mover la cama.',
       'legend.more': 'En cada área van primero las que tienen mejor respaldo y después las más escuchadas. Cuáles se sienten en la cama lo tomamos de lo que publica cada autor; no medimos los archivos.',
       'mine': 'Tus canciones',
       'mine.why': 'Estas grabaciones son de sus autores, por eso la app no las trae incluidas. Si ya las tienes, cárgalas una vez: se guardan solo en este teléfono y nadie más las ve.',
@@ -100,7 +100,7 @@
       'top': 'Recommended',
       'legend.top': 'The star marks the ones we recommend most: they have some study in their favour and are among the most played. The studies are small, so you may like another one more.',
       'mark': 'You feel it on the bed',
-      'legend': 'This symbol marks tracks made to be felt on the bed: they come from a brand of vibroacoustic beds or equipment, or we made them for the bed. When the brand publishes the note, it is not too high to move the bed.',
+      'legend': 'This symbol marks tracks made to be felt on the bed: they come from a brand of vibroacoustic beds or equipment. When the brand publishes the note, it is not too high to move the bed.',
       'legend.more': 'In each section the ones with the best evidence come first, then the most played. Which ones you feel on the bed comes from what each author publishes; we did not measure the files.',
       'mine': 'Your songs',
       'mine.why': 'These recordings belong to their authors, so the app does not include them. If you already have them, load them once: they are kept only on this phone and nobody else sees them.',
@@ -764,11 +764,11 @@
       : '<button type="button" class="vb-play vb-add" id="vb-play-' + esc(id) + '" data-vb="load-one" data-arg="' + esc(id) + '" aria-label="' + esc(T('load.one', { t: title })) + '"' + (ui.busy ? ' disabled' : '') + '>' + icon('plus') + '</button>';
     out += '<div class="vb-main"><h3 class="vb-title">' + esc(title) + (t && t.top ? ' ' + star() : '') + (t && t.vibro ? ' ' + mark() : '') + '</h3><p class="vb-meta">' + esc(meta.filter(Boolean).join(' · ')) + '</p>';
     if (t && t.silent) out += '<p class="vb-meta vb-silent">' + icon('volume-xmark') + ' ' + esc(T('silent')) + '</p>';
-    if (t && t.link && !song && !remote) out += link(t.link.url, T(t.link.kind), 'vb-link');
+    if (t && !song && !remote) out += link(t.link.url, T(t.link.kind), 'vb-link');
     out += '<details class="sl-details vb-more" data-key="' + esc(id) + '"' + (ui.open[id] ? ' open' : '') + '><summary id="vb-more-' + esc(id) + '">' + esc(T('more')) + '<span class="vb-sr"> – ' + esc(title) + '</span></summary>';
     if (t) out += '<dl class="vb-info">' + ['what', 'use', 'feel', 'proof'].map(function (k) { return '<dt>' + esc(T('k.' + k)) + '</dt><dd>' + esc(text[k]) + '</dd>'; }).join('') + '</dl>';
     if (studies.length) out += '<p>' + studies.map(function (s) { return link(s.url, T('study', s), 'vb-link'); }).join('') + '</p>';
-    if (t && t.link && (song || remote)) out += '<p>' + link(t.link.url, T(t.link.kind)) + '</p>';
+    if (t && (song || remote)) out += '<p>' + link(t.link.url, T(t.link.kind)) + '</p>';
     if (song) out += '<p class="sl-muted sl-small vb-file-name">' + esc(T(song.cloud ? 'file.cloud' : 'file', { name: song.name, size: V.fmtSize(song.size) })) + '</p><button type="button" class="sl-btn sl-btn-small sl-btn-quiet" id="vb-remove-' + esc(id) + '" data-vb="remove" data-arg="' + esc(id) + '">' + icon('trash') + ' ' + esc(T('remove')) + '</button>';
     else if (t && remote) out += '<button type="button" class="sl-btn sl-btn-small sl-btn-ghost" id="vb-keep-' + esc(id) + '" data-vb="keep" data-arg="' + esc(id) + '"' + (ui.busy ? ' disabled' : '') + '>' + icon('download') + ' ' + esc(T('keep', { s: V.fmtSize(remote.size) })) + '</button>';
     return out + '</details></div></li>';

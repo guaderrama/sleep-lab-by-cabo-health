@@ -287,7 +287,7 @@ test('offline: after one visit the app, its libraries and My Sleep work without 
   assert.match(await page.textContent('#sl-root'), /My Sleep/);
   await page.evaluate(() => window.showView('vibro'));
   await page.waitForFunction(() => window.VibroApp.getState().ready);
-  assert.equal(await page.locator('.vb-song').count(), 29);
+  assert.equal(await page.locator('.vb-song').count(), 27);
   assert.deepEqual(errors, []);
   await ctx.close();
 });
