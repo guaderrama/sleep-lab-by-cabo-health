@@ -380,8 +380,25 @@
     var notes = Object.keys(NOTE_FLAGS).filter(function (f) { return flags.indexOf(f) !== -1; })
       .map(function (f) { return NOTE_FLAGS[f]; });
     var insomnia = (a.main === 'onset' || a.main === 'maintenance') && a.nights === 'most';
-    var route = !insomnia ? 'optimize' : (gates.length ? 'gentle' : 'reset');
+    var route = gates.length && a.main !== 'good' ? 'gentle' : (insomnia ? 'reset' : 'optimize');
     return { route: route, acute: route === 'reset' && a.duration === 'lt3m', gates: gates, notes: notes, senior: a.senior === true };
+  }
+
+  /* Route from everything the person has ticked: pregnancy can also be ticked in "My night". */
+  function checkFor(d) {
+    var a = (d.check && d.check.answers) || {}, flags = (a.flags || []).slice();
+    if (d.night && d.night.pregnant === true && flags.indexOf('pregnant') === -1) flags.push('pregnant');
+    return routeCheck({ main: a.main, nights: a.nights, duration: a.duration, senior: a.senior, flags: flags });
+  }
+
+  /*
+   * Safety rule: any gate flag ends a running program, whatever the main answer was.
+   * Runs on load, on save and after the check. A finished program has no window left to stop.
+   */
+  function stopIfUnsafe(d) {
+    var p = d.program;
+    if (p && p.phase !== 'done' && checkFor(d).gates.length) { d.stopped = p.phase; d.program = null; }
+    return d;
   }
 
   // ---------- stored data ----------
@@ -394,6 +411,7 @@
       check: null,
       diary: {},
       program: null,
+      stopped: null, // 'baseline' or 'active': the program was ended for safety and the notice is still unread
       night: JSON.parse(JSON.stringify(NIGHT_DEFAULTS)),
       closeDay: null,
       meta: { persistAsked: false }
@@ -470,6 +488,8 @@
       }
     }
 
+    d.stopped = pick(raw.stopped, ['baseline', 'active'], null);
+
     if (raw.night && typeof raw.night === 'object') {
       var n = raw.night;
       d.night = {
@@ -510,7 +530,7 @@
     isConsolidated: isConsolidated, summarize: summarize, sleepRegularityIndex: sleepRegularityIndex, socialJetlag: socialJetlag,
     initialWindow: initialWindow, weeklyReview: weeklyReview, bedtimeFor: bedtimeFor, programWeek: programWeek,
     caffeineCutoffHours: caffeineCutoffHours, planNight: planNight,
-    buildICS: buildICS, icsFold: icsFold, routeCheck: routeCheck,
+    buildICS: buildICS, icsFold: icsFold, routeCheck: routeCheck, checkFor: checkFor, stopIfUnsafe: stopIfUnsafe,
     emptyData: emptyData, sanitizeData: sanitizeData, diaryToCSV: diaryToCSV
   };
 });

@@ -195,6 +195,44 @@ test('program: window from the logging week, then a weekly review', async () => 
   await ctx.close();
 });
 
+const RUNNING = { phase: 'active', baselineStart: '2026-11-08', start: '2026-11-15', rise: '06:30', mode: 'gentle', window: 420, target: 375, wphase: 'compress', lastReview: '2026-11-15', reviews: [], baseline: null };
+test('program: repeating the check with a warning sign stops the shortened schedule', async () => {
+  const data = withData({ check: { at: 'x', answers: { main: 'onset', nights: 'most', duration: 'gt3m', senior: false, flags: [] } }, program: RUNNING });
+  const { ctx, page, errors } = await open({ data, time: new Date('2026-11-20T08:00:00') });
+  await goSleep(page);
+  assert.match(await page.textContent('#sl-root'), /Week 1 of 6/);
+  await page.click('[data-sl="check-open"]');
+  await page.click('[data-sl="check-answer"][data-v="unrefreshed"]');
+  await page.click('[data-sl="check-answer"][data-v="most"]');
+  await page.click('[data-sl="check-answer"][data-v="gt3m"]');
+  await page.click('[data-sl="check-answer"][data-v="false"]');
+  await page.check('[data-sl-flag="drowsy"]');
+  await page.click('[data-sl="check-finish"]');
+  assert.equal((await appData(page)).program, null);
+  const text = await page.textContent('#sl-modal');
+  assert.match(text, /We stopped your 6-week program/);
+  assert.match(text, /if you are sleepy, do not drive/);
+  assert.doesNotMatch(text, /already sleep reasonably well/);
+  await page.click('.sl-sheet-body [data-sl="modal-close"]');
+  await page.reload({ waitUntil: 'load' }); // the notice stays until it is closed
+  assert.match(await page.textContent('#home-sleep-cta'), /We stopped your 6-week program/);
+  await goSleep(page);
+  assert.equal(await page.locator('.sl-window').count(), 0);
+  await page.click('[data-sl="stop-ok"]');
+  assert.equal(await page.locator('[data-sl="stop-ok"]').count(), 0);
+  assert.equal(await page.locator('[data-sl="program-baseline"]').count(), 0);
+  assert.deepEqual(errors, []);
+  await ctx.close();
+});
+
+test('program: a phone already in the unsafe state is stopped when the app opens', async () => {
+  const data = withData({ check: { at: 'x', answers: { main: 'unrefreshed', nights: 'most', duration: 'gt3m', senior: false, flags: ['drowsy'] } }, program: RUNNING });
+  const { ctx, page } = await open({ data, time: new Date('2026-11-20T08:00:00') });
+  assert.equal((await appData(page)).program, null);
+  assert.match(await page.textContent('#home-sleep-cta'), /We stopped your 6-week program/);
+  await ctx.close();
+});
+
 test('My night: evening times and a daily calendar file', async () => {
   const data = withData({ night: { wake: '07:00', need: 480, latency: 15, caffeine: 'one', smoker: false, contraceptive: false, pregnant: false } });
   const { ctx, page } = await open({ data });
@@ -269,8 +307,8 @@ test('offline: after one visit the app, its libraries and My Sleep work without 
   await page.evaluate(() => navigator.serviceWorker.ready);
   // waitForFunction does not wait for async functions, so the cache is polled with evaluate
   const cached = () => page.evaluate(async () => {
-    if (!(await caches.keys()).includes('sleeplab-v13')) return false;
-    const cache = await caches.open('sleeplab-v13');
+    if (!(await caches.keys()).includes('sleeplab-v15')) return false;
+    const cache = await caches.open('sleeplab-v15');
     return (await Promise.all(['/js/sleep-app.js', '/js/vibro-core.js', '/js/vibro-app.js', '/css/vibro-app.css', '/vendor/fontawesome/webfonts/fa-solid-900.woff2'].map((u) => cache.match(u)))).every(Boolean);
   });
   let ready = false;

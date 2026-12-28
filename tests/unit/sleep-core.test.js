@@ -195,6 +195,45 @@ test('initial check routes', () => {
   assert.equal(rlsOnly.route, 'reset'); // restless legs shows a notice but does not block
 });
 
+test('any safety flag stops a running program, whatever the main answer is', () => {
+  const active = () => ({ phase: 'active', baselineStart: '2026-11-08', start: '2026-11-15', rise: '06:30', mode: 'gentle', window: 420, target: 375, wphase: 'compress', lastReview: '2026-11-15', reviews: [], baseline: null });
+  const make = (answers, program) => Object.assign(C.emptyData(), { check: { at: 'x', answers }, program });
+  for (const main of ['good', 'onset', 'maintenance', 'unrefreshed']) {
+    for (const nights of ['few', 'most']) {
+      for (const flag of C.GATE_FLAGS) {
+        const d = C.stopIfUnsafe(make({ main, nights, duration: 'gt3m', senior: false, flags: [flag] }, active()));
+        assert.equal(d.program, null, [main, nights, flag].join(' '));
+        assert.equal(d.stopped, 'active');
+      }
+      // No gate flag: the program goes on (restless legs only shows a notice)
+      for (const flags of [[], ['rls']]) {
+        const d = C.stopIfUnsafe(make({ main, nights, duration: 'gt3m', senior: false, flags }, active()));
+        assert.equal(d.program.window, 420);
+        assert.equal(d.stopped, null);
+      }
+    }
+  }
+  const logging = C.stopIfUnsafe(make({ main: 'unrefreshed', nights: 'most', flags: ['drowsy'] }, { phase: 'baseline', baselineStart: '2026-11-08' }));
+  assert.deepEqual([logging.program, logging.stopped], [null, 'baseline']);
+  const done = C.stopIfUnsafe(make({ main: 'unrefreshed', nights: 'most', flags: ['drowsy'] }, Object.assign(active(), { phase: 'done' })));
+  assert.equal(done.program.phase, 'done', 'a finished program keeps its summary');
+  const pregnant = make({ main: 'onset', nights: 'most', flags: [] }, active());
+  pregnant.night.pregnant = true; // ticked in "My night", not in the check
+  assert.equal(C.stopIfUnsafe(pregnant).program, null);
+  assert.equal(C.checkFor(pregnant).route, 'gentle');
+});
+
+test('a warning sign never gets "you already sleep reasonably well"', () => {
+  assert.equal(C.routeCheck({ main: 'unrefreshed', nights: 'most', flags: ['drowsy'] }).route, 'gentle');
+  assert.equal(C.routeCheck({ main: 'onset', nights: 'few', flags: ['snore'] }).route, 'gentle');
+  assert.equal(C.routeCheck({ main: 'good', flags: ['riskyJob'] }).route, 'optimize'); // they said they sleep well
+});
+
+test('the stop notice survives a reload and rejects garbage', () => {
+  assert.equal(C.sanitizeData({ stopped: 'active' }).stopped, 'active');
+  assert.equal(C.sanitizeData({ stopped: '<img>' }).stopped, null);
+});
+
 test('sanitizeData survives garbage and keeps valid parts', () => {
   assert.deepEqual(C.sanitizeData(null), C.emptyData());
   assert.deepEqual(C.sanitizeData('nope'), C.emptyData());
