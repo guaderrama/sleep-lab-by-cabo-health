@@ -49,6 +49,7 @@
    * vibro: it gets the symbol. Published by a maker of vibroacoustic beds or equipment, and its
    * declared note, when there is one, is low enough for a bed to move (up to about 200 Hz).
    * It comes from what each author or maker publishes, not from measuring the files.
+   * The app's own pieces have no link and get the symbol because their low note was chosen for the bed.
    * top: it gets the star. It has at least one study in its favour and it is among the most played.
    * Inside a group: first what the studies say, then how much each one is played, then whether it is made for
    * the bed. An album stays together, in its own order.
@@ -279,6 +280,38 @@
         use: 'To ease stress on your vibroacoustic bed, during the day or before sleep.',
         feel: 'Its low notes are meant to be felt. A phone speaker cannot reach them: use the bed or a speaker with good bass.',
         proof: 'We found no study of this track.'
+      }
+    },
+    {
+      id: 'la-marea', group: 'relax', vibro: true, title: 'La Marea', artist: 'SLEEP_LAB', time: '24:00', hz: '43.65 Hz',
+      link: null, match: /^(?=.*\bla marea\b)(?=.*\b(cama|sleep ?lab)\b)|^la marea$/,
+      es: {
+        what: 'Pieza original de SLEEP_LAB, creada con inteligencia artificial: orquesta con muestras de instrumentos reales y un poco de voz sin palabras.',
+        use: 'Para un descanso largo, despierto, en tu cama vibroacústica. No está hecha para dormir.',
+        feel: 'Lleva un grave fijo de 43.65 Hz, pensado para sentirse en la cama. La música crece hacia la mitad y luego baja: empieza con volumen bajo.',
+        proof: 'Es una pieza nueva: ningún estudio la ha probado.'
+      },
+      en: {
+        what: 'An original SLEEP_LAB piece, created with artificial intelligence: an orchestra made from samples of real instruments and a little wordless voice.',
+        use: 'For a long rest, awake, on your vibroacoustic bed. It is not made for sleep.',
+        feel: 'It has a steady low note at 43.65 Hz, meant to be felt on the bed. The music grows towards the middle and then settles: start at a low volume.',
+        proof: 'It is a new piece: no study has tested it.'
+      }
+    },
+    {
+      id: 'la-luz-que-vuelve', group: 'relax', vibro: true, title: 'La Luz Que Vuelve', artist: 'SLEEP_LAB', time: '12:14', hz: '43.65 Hz',
+      link: null, match: /\bla luz que vuelve\b/,
+      es: {
+        what: 'Pieza original de SLEEP_LAB para cuerdas, creada con inteligencia artificial y muestras de instrumentos reales.',
+        use: 'Para un descanso de 12 minutos, despierto. No está hecha para dormir.',
+        feel: 'Se puede oír en el teléfono y sentir en la cama: lleva un grave fijo de 43.65 Hz. Crece hasta el minuto 8 y luego baja: empieza con volumen bajo.',
+        proof: 'Es una pieza nueva: ningún estudio la ha probado.'
+      },
+      en: {
+        what: 'An original SLEEP_LAB piece for strings, created with artificial intelligence and samples of real instruments.',
+        use: 'For a 12-minute rest, awake. It is not made for sleep.',
+        feel: 'You can hear it on the phone and feel it on the bed: it has a steady low note at 43.65 Hz. It grows until minute 8 and then settles: start at a low volume.',
+        proof: 'It is a new piece: no study has tested it.'
       }
     },
     journeyPart(1, 'dawn', 'Dawn', '9:47', 'Para empezar un descanso largo: el disco completo dura una hora.', 'To start a long rest: the whole album lasts one hour.'),

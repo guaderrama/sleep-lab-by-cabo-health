@@ -34,10 +34,10 @@ async function load(page, files) {
 }
 const playing = (page, id) => until(page, (i) => { const s = window.VibroApp.getState(); return s.playing && s.id === i && s.time > 0; }, id);
 
-test('the area lists the 27 songs, grouped, sleep first, with the star, the symbol, notes and official links', async () => {
+test('the area lists the 29 songs, grouped, sleep first, with the star, the symbol, notes and official links', async () => {
   const { ctx, page, errors, outside } = await open();
-  assert.equal(await page.locator('.vb-song').count(), 27);
-  assert.equal(await page.locator('.vb-song .vb-mark').count(), 10);
+  assert.equal(await page.locator('.vb-song').count(), 29);
+  assert.equal(await page.locator('.vb-song .vb-mark').count(), 12);
   assert.deepEqual(await page.locator('.vb-song:has(.vb-top)').evaluateAll((l) => l.map((x) => x.dataset.id)), ['drifting-delta', 'journey-dreamland', 'floating-free', 'weightless']);
   assert.match(await page.textContent('.vb-legend'), /La estrella marca las más recomendadas/);
   const heads = (await page.locator('#vb-root .sl-card .sl-h2').allTextContents()).map((s) => s.trim());
@@ -60,7 +60,7 @@ test('own files: recognised by name, repeated and non-audio ones reported, kept 
   const { ctx, page, errors, posts } = await open();
   await load(page, [song('VTS-Sleep-2.wav'), song('sound-oasis-vts-sleep2.wav'), song('Weightless Part 1 - Marconi Union.wav'), song(NASTY), { name: 'foto.jpg', mimeType: 'image/jpeg', buffer: Buffer.from('x') }]);
   assert.equal((await state(page)).note, 'Listo: 3 cargadas. 1 ya estaba. 1 archivo no es de audio.');
-  assert.match(await page.textContent('#vb-root'), /2 de 27 canciones cargadas y 1 más tuya(?!s)/);
+  assert.match(await page.textContent('#vb-root'), /2 de 29 canciones cargadas y 1 más tuya(?!s)/);
   const mine = page.locator('.vb-song[data-id^="other:"]');
   assert.equal((await mine.locator('.vb-title').textContent()).trim(), NASTY.replace('.wav', ''), 'file names are shown as plain text');
   assert.ok((await mine.locator('.vb-file-name').textContent()).includes(NASTY));
@@ -460,7 +460,7 @@ test('changing the language keeps the music and the open note', async () => {
   await playing(page, 'vts-sleep-2');
   await page.click('#vb-more-vts-sleep-2');
   await page.click('#langToggleBtn');
-  assert.match(await page.textContent('#vb-root'), /1 of 27 songs loaded/);
+  assert.match(await page.textContent('#vb-root'), /1 of 29 songs loaded/);
   assert.match(await page.textContent('#home-vibro-cta'), /Open Vibroacoustic/);
   assert.equal(await page.getAttribute('#vb-bar-toggle', 'aria-label'), 'Pause VTS Sleep 2');
   assert.equal(await page.isVisible('.vb-song[data-id="vts-sleep-2"] .vb-info'), true);
